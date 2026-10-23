@@ -1,0 +1,101 @@
+package org.example.service;
+
+import org.example.entity.ChecklistItem;
+import org.example.repository.ChecklistItemRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.io.IOException;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+
+@Service
+public class NotificationService {
+
+    private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
+
+    public record Notification(long id, String title, String message, LocalDateTime createdAt) {}
+
+    private final ChecklistItemRepository checklistRepository;
+    private final List<SseEmitter> emitters = new CopyOnWriteArrayList<>();
+    private final AtomicReference<Notification> active = new AtomicReference<>();
+    private final AtomicLong counter = new AtomicLong();
+
+    @Value("${studynotify.notification.title:Hora de estudar!}")
+    private String title;
+
+    @Value("${studynotify.notification.message:Você tem uma notificação de estudo pendente. Marque a tarefa da checklist para desativá-la.}")
+    private String message;
+
+    public NotificationService(ChecklistItemRepository checklistRepository) {
+        this.checklistRepository = checklistRepository;
+    }
+
+    public SseEmitter subscribe() {
+        SseEmitter emitter = new SseEmitter(0L);
+        emitters.add(emitter);
+        emitter.onCompletion(() -> emitters.remove(emitter));
+        emitter.onTimeout(() -> emitters.remove(emitter));
+        emitter.onError(e -> emitters.remove(emitter));
+        Notification current = active.get();
+        if (current != null) {
+            send(emitter, "notification", current);
+        }
+        return emitter;
+    }
+
+    @Scheduled(fixedRateString = "${studynotify.notification.interval-ms:30000}")
+    public void tick() {
+        Notification current = active.get();
+        if (current != null) {
+            // Re-nag: re-send the active notification so it stays visible.
+            broadcast("notification", current);
+            return;
+        }
+        Notification n = new Notification(counter.incrementAndGet(), title, message, LocalDateTime.now());
+        active.set(n);
+        broadcast("notification", n);
+        log.info("New study notification #{} broadcast to {} client(s)", n.id(), emitters.size());
+    }
+
+    public boolean dismissActive() {
+        Notification n = active.getAndSet(null);
+        if (n == null) {
+            return false;
+        }
+        broadcast("dismiss", n.id());
+        // Reset trigger items so they can be used again next cycle.
+        for (ChecklistItem item : checklistRepository.findByTriggerTrue()) {
+            item.setCompleted(false);
+            checklistRepository.save(item);
+        }
+        log.info("Notification #{} dismissed", n.id());
+        return true;
+    }
+
+    public Notification getActive() {
+        return active.get();
+    }
+
+    private void broadcast(String event, Object data) {
+        for (SseEmitter emitter : emitters) {
+            send(emitter, event, data);
+        }
+    }
+
+    private void send(SseEmitter emitter, String event, Object data) {
+        try {
+            emitter.send(SseEmitter.event().name(event).data(data));
+        } catch (IOException | IllegalStateException e) {
+            emitters.remove(emitter);
+            try { emitter.complete(); } catch (Exception ignored) { }
+        }
+    }
+}
