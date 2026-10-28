@@ -38,12 +38,12 @@ public class ChecklistController {
     }
 
     @PutMapping("/{id}/toggle")
-    public ChecklistItem toggle(@PathVariable Long id) {
+    public ChecklistItem toggle(@PathVariable("id") Long id) {
         return service.toggle(id);
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable Long id) {
+    public ResponseEntity<Void> delete(@PathVariable("id") Long id) {
         service.delete(id);
         return ResponseEntity.noContent().build();
     }

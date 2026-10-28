@@ -91,7 +91,10 @@ public class EmailService {
         log.error("Failed to send email to {} after retries: {}", to, e.getMessage());
     }
 
-    // Recover for provider overload not strictly needed; keep default
+    @Recover
+    public void recoverSendEmail(Exception e, String provider, String to, String subject, String text) {
+        log.error("Failed to send email via {} to {} after retries: {}", provider, to, e.getMessage());
+    }
 
     @Recover
     public void recoverSendHtmlEmail(Exception e, String to, String subject, String htmlContent) {
@@ -99,7 +102,17 @@ public class EmailService {
     }
 
     @Recover
+    public void recoverSendHtmlEmail(Exception e, String provider, String to, String subject, String htmlContent) {
+        log.error("Failed to send HTML email via {} to {} after retries: {}", provider, to, e.getMessage());
+    }
+
+    @Recover
     public void recoverSendTemplatedEmail(Exception e, String to, String subject, String templateName, Map<String, Object> variables) {
         log.error("Failed to send templated email to {} after retries: {}", to, e.getMessage());
+    }
+
+    @Recover
+    public void recoverSendTemplatedEmail(Exception e, String provider, String to, String subject, String templateName, Map<String, Object> variables) {
+        log.error("Failed to send templated email via {} to {} after retries: {}", provider, to, e.getMessage());
     }
 }
