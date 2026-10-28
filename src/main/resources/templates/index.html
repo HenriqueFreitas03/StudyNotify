@@ -92,6 +92,17 @@
         </div>
     </div>
     <div class="card">
+        <h2>Notificações por Email</h2>
+        <p class="status">Configure seu email no <code>application.properties</code> (<code>studynotify.email.to</code>).</p>
+        <div class="add-row" style="margin-top: 1rem; align-items: center;">
+            <label style="display: flex; align-items: center; gap: .5rem; cursor: pointer; font-size: .95rem;">
+                <input id="emailToggle" type="checkbox" />
+                <span>Ativar notificações por email</span>
+            </label>
+        </div>
+        <p id="emailConfigStatus" class="status" style="margin-top: .5rem;"></p>
+    </div>
+    <div class="card">
         <h2>Como funciona</h2>
         <p class="status">
             Uma notificação aparece de tempos em tempos. Ela não pode ser fechada manualmente:
@@ -113,6 +124,43 @@
     const notifMessage = document.getElementById('notifMessage');
     const connEl = document.getElementById('conn');
     const connText = document.getElementById('connText');
+    const emailToggle = document.getElementById('emailToggle');
+    const emailConfigStatus = document.getElementById('emailConfigStatus');
+
+    async function loadEmailConfig() {
+        try {
+            const res = await fetch('/api/email-config');
+            const cfg = await res.json();
+            emailToggle.checked = cfg.enabled;
+            emailConfigStatus.textContent = cfg.enabled
+                ? `Ativo → ${cfg.email}`
+                : 'Inativo';
+            emailConfigStatus.style.color = cfg.enabled ? '#22c55e' : '#ef4444';
+        } catch (e) {
+            emailConfigStatus.textContent = 'Erro ao carregar config';
+            emailConfigStatus.style.color = '#ef4444';
+        }
+    }
+
+    emailToggle.addEventListener('change', async () => {
+        const enabled = emailToggle.checked;
+        try {
+            const res = await fetch('/api/email-config/toggle', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ enabled })
+            });
+            const cfg = await res.json();
+            emailConfigStatus.textContent = cfg.enabled
+                ? `Ativo → ${cfg.email}`
+                : 'Inativo';
+            emailConfigStatus.style.color = cfg.enabled ? '#22c55e' : '#ef4444';
+        } catch (e) {
+            emailToggle.checked = !enabled; // revert on error
+            emailConfigStatus.textContent = 'Erro ao alterar';
+            emailConfigStatus.style.color = '#ef4444';
+        }
+    });
 
     async function loadChecklist() {
         const res = await fetch('/api/checklist');
@@ -183,6 +231,7 @@
     es.addEventListener('dismiss', () => hideNotification());
 
     loadChecklist();
+    loadEmailConfig();
 </script>
 </body>
 </html>

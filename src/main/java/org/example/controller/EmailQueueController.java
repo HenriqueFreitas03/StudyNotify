@@ -24,24 +24,24 @@ public class EmailQueueController {
 
     @PostMapping("/text")
     public ResponseEntity<Long> enqueueText(@Valid @RequestBody EmailRequest request,
-                                            @RequestParam(required = false) String provider,
-                                            @RequestParam(required = false) LocalDateTime scheduledAt) {
+                                            @RequestParam(name = "provider", required = false) String provider,
+                                            @RequestParam(name = "scheduledAt", required = false) LocalDateTime scheduledAt) {
         return ResponseEntity.accepted().body(
                 queueService.enqueueText(provider, request.to(), request.subject(), request.text(), scheduledAt).getId());
     }
 
     @PostMapping("/html")
     public ResponseEntity<Long> enqueueHtml(@Valid @RequestBody EmailRequest request,
-                                           @RequestParam(required = false) String provider,
-                                           @RequestParam(required = false) LocalDateTime scheduledAt) {
+                                           @RequestParam(name = "provider", required = false) String provider,
+                                           @RequestParam(name = "scheduledAt", required = false) LocalDateTime scheduledAt) {
         return ResponseEntity.accepted().body(
                 queueService.enqueueHtml(provider, request.to(), request.subject(), request.htmlContent(), scheduledAt).getId());
     }
 
     @PostMapping("/template")
     public ResponseEntity<Long> enqueueTemplate(@Valid @RequestBody EmailRequest request,
-                                                @RequestParam(required = false) String provider,
-                                                @RequestParam(required = false) LocalDateTime scheduledAt) {
+                                                @RequestParam(name = "provider", required = false) String provider,
+                                                @RequestParam(name = "scheduledAt", required = false) LocalDateTime scheduledAt) {
         return ResponseEntity.accepted().body(
                 queueService.enqueueTemplate(provider, request.to(), request.subject(), request.templateName(), request.variables(), scheduledAt).getId());
     }

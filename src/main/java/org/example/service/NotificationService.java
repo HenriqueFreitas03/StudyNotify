@@ -24,6 +24,7 @@ public class NotificationService {
     public record Notification(long id, String title, String message, LocalDateTime createdAt) {}
 
     private final ChecklistItemRepository checklistRepository;
+    private final EmailQueueService emailQueueService;
     private final List<SseEmitter> emitters = new CopyOnWriteArrayList<>();
     private final AtomicReference<Notification> active = new AtomicReference<>();
     private final AtomicLong counter = new AtomicLong();
@@ -34,8 +35,16 @@ public class NotificationService {
     @Value("${studynotify.notification.message:Você tem uma notificação de estudo pendente. Marque a tarefa da checklist para desativá-la.}")
     private String message;
 
-    public NotificationService(ChecklistItemRepository checklistRepository) {
+    @Value("${studynotify.email.enabled:false}")
+    private boolean emailEnabled;
+
+    @Value("${studynotify.email.to:}")
+    private String emailTo;
+
+    public NotificationService(ChecklistItemRepository checklistRepository,
+                               EmailQueueService emailQueueService) {
         this.checklistRepository = checklistRepository;
+        this.emailQueueService = emailQueueService;
     }
 
     public SseEmitter subscribe() {
@@ -55,14 +64,28 @@ public class NotificationService {
     public void tick() {
         Notification current = active.get();
         if (current != null) {
-            // Re-nag: re-send the active notification so it stays visible.
             broadcast("notification", current);
             return;
         }
         Notification n = new Notification(counter.incrementAndGet(), title, message, LocalDateTime.now());
         active.set(n);
         broadcast("notification", n);
+        sendEmail(n);
         log.info("New study notification #{} broadcast to {} client(s)", n.id(), emitters.size());
+    }
+
+    private void sendEmail(Notification n) {
+        if (!emailEnabled || emailTo == null || emailTo.isBlank()) {
+            return;
+        }
+        try {
+            String html = "<h1>" + n.title() + "</h1>" +
+                    "<p>" + n.message() + "</p>" +
+                    "<p><a href=\"http://localhost:8080\">Acesse o site e marque a tarefa 'gatilho' na checklist para parar de receber estes emails.</a></p>";
+            emailQueueService.enqueueHtml(emailTo, n.title(), html);
+        } catch (Exception e) {
+            log.warn("Failed to queue email for {}: {}", emailTo, e.getMessage());
+        }
     }
 
     public boolean dismissActive() {
@@ -71,7 +94,6 @@ public class NotificationService {
             return false;
         }
         broadcast("dismiss", n.id());
-        // Reset trigger items so they can be used again next cycle.
         for (ChecklistItem item : checklistRepository.findByTriggerTrue()) {
             item.setCompleted(false);
             checklistRepository.save(item);
@@ -82,6 +104,18 @@ public class NotificationService {
 
     public Notification getActive() {
         return active.get();
+    }
+
+    public boolean isEmailEnabled() {
+        return emailEnabled;
+    }
+
+    public void setEmailEnabled(boolean enabled) {
+        this.emailEnabled = enabled;
+    }
+
+    public String getEmailTo() {
+        return emailTo;
     }
 
     private void broadcast(String event, Object data) {

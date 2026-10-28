@@ -54,8 +54,8 @@ StudyNotify/
 ```properties
 spring.mail.host=smtp.gmail.com
 spring.mail.port=587
-spring.mail.username=${MAIL_USERNAME}
-spring.mail.password=${MAIL_PASSWORD}
+spring.mail.username=${MAIL_USERNAME:seu-email@gmail.com}
+spring.mail.password=${MAIL_PASSWORD:sua-senha-de-app}
 spring.mail.properties.mail.smtp.auth=true
 spring.mail.properties.mail.smtp.starttls.enable=true
 spring.mail.properties.mail.smtp.starttls.required=true
@@ -65,10 +65,14 @@ spring.datasource.url=jdbc:h2:mem:studynotify;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT
 spring.jpa.hibernate.ddl-auto=update
 spring.h2.console.enabled=true
 
-# Additional SMTP providers
-email.providers.sendgrid.host=smtp.sendgrid.net
-email.providers.sendgrid.username=apikey
-email.providers.sendgrid.password=${SENDGRID_API_KEY}
+# StudyNotify web notifications
+studynotify.notification.interval-ms=30000
+studynotify.notification.title=Hora de estudar!
+studynotify.notification.message=Você tem uma notificação de estudo pendente. Marque a tarefa gatilho da checklist para desativá-la.
+
+# Email notifications (single user mode)
+studynotify.email.enabled=false
+studynotify.email.to=seu-email@gmail.com
 ```
 
 ## EmailService API
@@ -157,6 +161,8 @@ queueService.enqueueText("default", "destino@email.com", "Assunto", "Corpo",
 ## Test Results
 - ✅ AppTest - Context loads successfully
 - ✅ EmailServiceTest - Email sending mocked and verified (Awaitility for async)
+- ✅ EmailControllerTest - 5 integration tests (text, html, template, validation)
+- ✅ EmailQueueControllerTest - 6 integration tests (text, html, template, with provider/scheduledAt, validation)
 
 ## Implemented (was Next Steps)
 - [x] HTML email support (MimeMessageHelper)
@@ -169,7 +175,8 @@ queueService.enqueueText("default", "destino@email.com", "Assunto", "Corpo",
 - [x] Email scheduling (scheduler + `scheduledAt`)
 
 ## Next Steps (Planned)
-- [ ] Integration tests for controllers
+- [x] Integration tests for controllers
+- [x] Email notifications + checklist trigger (single-user toggle in UI)
 - [ ] Ops/metrics (email send counters, health indicators)
 - [ ] Production database (PostgreSQL instead of H2)
 - [ ] Security on the REST API (API key / OAuth2)
