@@ -11,6 +11,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
@@ -28,6 +29,7 @@ public class NotificationService {
     private final List<SseEmitter> emitters = new CopyOnWriteArrayList<>();
     private final AtomicReference<Notification> active = new AtomicReference<>();
     private final AtomicLong counter = new AtomicLong();
+    private volatile LocalTime notificationTime;
 
     @Value("${studynotify.notification.title:Hora de estudar!}")
     private String title;
@@ -41,10 +43,24 @@ public class NotificationService {
     @Value("${studynotify.email.to:}")
     private String emailTo;
 
+    @Value("${studynotify.notifications.enabled:true}")
+    private boolean notificationsEnabled;
+
+    @Value("${studynotify.notification.time:}")
+    private String notificationTimeRaw;
+
     public NotificationService(ChecklistItemRepository checklistRepository,
                                EmailQueueService emailQueueService) {
         this.checklistRepository = checklistRepository;
         this.emailQueueService = emailQueueService;
+    }
+
+    @jakarta.annotation.PostConstruct
+    public void init() {
+        if (notificationTimeRaw != null && !notificationTimeRaw.isBlank()) {
+            try { this.notificationTime = LocalTime.parse(notificationTimeRaw.trim()); }
+            catch (Exception ignored) { this.notificationTime = null; }
+        }
     }
 
     public SseEmitter subscribe() {
@@ -60,8 +76,10 @@ public class NotificationService {
         return emitter;
     }
 
-    @Scheduled(fixedRateString = "${studynotify.notification.interval-ms:30000}")
     public void tick() {
+        if (!notificationsEnabled) {
+            return;
+        }
         Notification current = active.get();
         if (current != null) {
             broadcast("notification", current);
@@ -72,6 +90,37 @@ public class NotificationService {
         broadcast("notification", n);
         sendEmail(n);
         log.info("New study notification #{} broadcast to {} client(s)", n.id(), emitters.size());
+    }
+
+    @Scheduled(cron = "0 * * * * *")
+    public void scheduledCheck() {
+        if (!notificationsEnabled) {
+            return;
+        }
+        LocalTime now = LocalTime.now().withSecond(0).withNano(0);
+
+        // Global notification time (if configured)
+        if (notificationTime != null && notificationTime.equals(now) && active.get() == null) {
+            fireNotification();
+        }
+
+        // Per-checklist-item notification times
+        for (ChecklistItem item : checklistRepository.findAll()) {
+            if (!item.isNotificationEnabled()) continue;
+            LocalTime t = item.getNotificationTime();
+            if (t == null || !t.equals(now)) continue;
+            if (active.get() != null) continue;
+            fireNotification();
+            break;
+        }
+    }
+
+    private void fireNotification() {
+        Notification n = new Notification(counter.incrementAndGet(), title, message, LocalDateTime.now());
+        active.set(n);
+        broadcast("notification", n);
+        sendEmail(n);
+        log.info("Scheduled study notification #{} broadcast to {} client(s)", n.id(), emitters.size());
     }
 
     private void sendEmail(Notification n) {
@@ -116,6 +165,26 @@ public class NotificationService {
 
     public String getEmailTo() {
         return emailTo;
+    }
+
+    public boolean isNotificationsEnabled() {
+        return notificationsEnabled;
+    }
+
+    public void setNotificationsEnabled(boolean enabled) {
+        this.notificationsEnabled = enabled;
+    }
+
+    public String getNotificationTime() {
+        return notificationTime == null ? "" : notificationTime.toString();
+    }
+
+    public void setNotificationTime(String time) {
+        if (time == null || time.isBlank()) {
+            this.notificationTime = null;
+        } else {
+            this.notificationTime = LocalTime.parse(time.trim());
+        }
     }
 
     private void broadcast(String event, Object data) {

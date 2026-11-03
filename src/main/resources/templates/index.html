@@ -54,12 +54,14 @@
             background: none; border: none; color: var(--muted); cursor: pointer; font-size: 1rem;
         }
         .checklist button.del:hover { color: var(--danger); }
-        .add-row { display: flex; gap: .5rem; margin-top: .75rem; }
-        .add-row input { flex: 1; padding: .5rem; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: var(--text); }
+        .add-row { display: flex; gap: .5rem; margin-top: .75rem; flex-wrap: wrap; }
+        .add-row input { flex: 1; min-width: 120px; padding: .5rem; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: var(--text); }
         .add-row button {
             padding: .5rem 1rem; border: none; border-radius: 8px; background: var(--accent); color: #0f172a; font-weight: 600; cursor: pointer;
         }
         .add-row label { display: flex; align-items: center; gap: .35rem; color: var(--muted); font-size: .85rem; }
+        .notif-settings { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-top: .5rem; }
+        .notif-settings input[type="time"] { padding: .35rem; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: var(--text); }
         #notification {
             position: fixed; right: 1.5rem; bottom: 1.5rem; width: 340px; max-width: calc(100vw - 3rem);
             background: var(--danger); color: #fff; border-radius: 12px; padding: 1rem 1.25rem;
@@ -88,8 +90,25 @@
         <div class="add-row">
             <input id="newLabel" type="text" placeholder="Nova tarefa..." />
             <label><input id="newTrigger" type="checkbox" /> gatilho</label>
+            <input id="newTime" type="time" title="Horário da notificação" />
+            <label><input id="newNotify" type="checkbox" checked /> notificar</label>
             <button id="addBtn">Adicionar</button>
         </div>
+    </div>
+    <div class="card">
+        <h2>Notificações do site</h2>
+        <div class="notif-settings">
+            <label style="display: flex; align-items: center; gap: .5rem; cursor: pointer;">
+                <input id="notifToggle" type="checkbox" />
+                <span>Ativar notificações</span>
+            </label>
+            <label style="display: flex; align-items: center; gap: .5rem;">
+                <span class="status">Horário global:</span>
+                <input id="notifTime" type="time" />
+                <button id="notifSave" style="padding:.35rem .75rem;border:none;border-radius:8px;background:var(--accent);color:#0f172a;font-weight:600;cursor:pointer;">Salvar</button>
+            </label>
+        </div>
+        <p id="notifConfigStatus" class="status" style="margin-top:.5rem;"></p>
     </div>
     <div class="card">
         <h2>Notificações por Email</h2>
@@ -126,6 +145,10 @@
     const connText = document.getElementById('connText');
     const emailToggle = document.getElementById('emailToggle');
     const emailConfigStatus = document.getElementById('emailConfigStatus');
+    const notifToggle = document.getElementById('notifToggle');
+    const notifTime = document.getElementById('notifTime');
+    const notifSave = document.getElementById('notifSave');
+    const notifConfigStatus = document.getElementById('notifConfigStatus');
 
     async function loadEmailConfig() {
         try {
@@ -162,6 +185,52 @@
         }
     });
 
+    async function loadNotifConfig() {
+        try {
+            const res = await fetch('/api/notification-config');
+            const cfg = await res.json();
+            notifToggle.checked = cfg.enabled;
+            notifTime.value = cfg.time || '';
+            notifConfigStatus.textContent = cfg.enabled ? 'Ativo' + (cfg.time ? ' → ' + cfg.time : '') : 'Inativo';
+            notifConfigStatus.style.color = cfg.enabled ? '#22c55e' : '#ef4444';
+        } catch (e) {
+            notifConfigStatus.textContent = 'Erro ao carregar config';
+            notifConfigStatus.style.color = '#ef4444';
+        }
+    }
+    notifToggle.addEventListener('change', async () => {
+        const enabled = notifToggle.checked;
+        try {
+            const res = await fetch('/api/notification-config/toggle', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ enabled })
+            });
+            const cfg = await res.json();
+            notifConfigStatus.textContent = cfg.enabled ? 'Ativo' + (cfg.time ? ' → ' + cfg.time : '') : 'Inativo';
+            notifConfigStatus.style.color = cfg.enabled ? '#22c55e' : '#ef4444';
+        } catch (e) {
+            notifToggle.checked = !enabled;
+            notifConfigStatus.textContent = 'Erro ao alterar';
+            notifConfigStatus.style.color = '#ef4444';
+        }
+    });
+    notifSave.addEventListener('click', async () => {
+        try {
+            const res = await fetch('/api/notification-config/time', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ time: notifTime.value })
+            });
+            const cfg = await res.json();
+            notifConfigStatus.textContent = cfg.enabled ? 'Ativo' + (cfg.time ? ' → ' + cfg.time : '') : 'Inativo';
+            notifConfigStatus.style.color = cfg.enabled ? '#22c55e' : '#ef4444';
+        } catch (e) {
+            notifConfigStatus.textContent = 'Erro ao salvar horário';
+            notifConfigStatus.style.color = '#ef4444';
+        }
+    });
+
     async function loadChecklist() {
         const res = await fetch('/api/checklist');
         const items = await res.json();
@@ -186,6 +255,40 @@
                 badge.textContent = 'gatilho';
                 li.appendChild(badge);
             }
+
+            // notification settings for this item
+            const nWrap = document.createElement('span');
+            nWrap.style.display = 'flex';
+            nWrap.style.alignItems = 'center';
+            nWrap.style.gap = '.35rem';
+            const nCb = document.createElement('input');
+            nCb.type = 'checkbox';
+            nCb.checked = item.notificationEnabled !== false;
+            nCb.title = 'Ativar notificação';
+            nCb.addEventListener('change', async () => {
+                await fetch('/api/checklist/' + item.id + '/notification', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ enabled: nCb.checked })
+                });
+                await loadChecklist();
+            });
+            const nTime = document.createElement('input');
+            nTime.type = 'time';
+            nTime.value = item.notificationTime || '';
+            nTime.title = 'Horário da notificação';
+            nTime.addEventListener('change', async () => {
+                await fetch('/api/checklist/' + item.id + '/notification', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ time: nTime.value })
+                });
+                await loadChecklist();
+            });
+            nWrap.appendChild(nCb);
+            nWrap.appendChild(nTime);
+            li.appendChild(nWrap);
+
             const del = document.createElement('button');
             del.className = 'del';
             del.textContent = '×';
@@ -211,13 +314,17 @@
         const label = document.getElementById('newLabel').value.trim();
         if (!label) return;
         const trigger = document.getElementById('newTrigger').checked;
+        const time = document.getElementById('newTime').value;
+        const notify = document.getElementById('newNotify').checked;
         await fetch('/api/checklist', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ label, trigger })
+            body: JSON.stringify({ label, trigger, notificationTime: time, notificationEnabled: notify })
         });
         document.getElementById('newLabel').value = '';
         document.getElementById('newTrigger').checked = false;
+        document.getElementById('newTime').value = '';
+        document.getElementById('newNotify').checked = true;
         await loadChecklist();
     });
 
@@ -232,6 +339,7 @@
 
     loadChecklist();
     loadEmailConfig();
+    loadNotifConfig();
 </script>
 </body>
 </html>

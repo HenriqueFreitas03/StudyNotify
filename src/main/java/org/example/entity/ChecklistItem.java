@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 
 @Entity
 @Table(name = "checklist_item")
@@ -26,6 +27,12 @@ public class ChecklistItem {
     @Column(name = "is_trigger", nullable = false)
     private boolean trigger = false;
 
+    @Column(name = "notification_time")
+    private LocalTime notificationTime;
+
+    @Column(name = "notification_enabled", nullable = false)
+    private boolean notificationEnabled = true;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
@@ -36,5 +43,9 @@ public class ChecklistItem {
     public void setCompleted(boolean completed) { this.completed = completed; }
     public boolean isTrigger() { return trigger; }
     public void setTrigger(boolean trigger) { this.trigger = trigger; }
+    public LocalTime getNotificationTime() { return notificationTime; }
+    public void setNotificationTime(LocalTime notificationTime) { this.notificationTime = notificationTime; }
+    public boolean isNotificationEnabled() { return notificationEnabled; }
+    public void setNotificationEnabled(boolean notificationEnabled) { this.notificationEnabled = notificationEnabled; }
     public LocalDateTime getCreatedAt() { return createdAt; }
 }
