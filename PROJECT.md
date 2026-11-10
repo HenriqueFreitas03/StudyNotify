@@ -1,7 +1,11 @@
-# StudyNotify - Email Notification System
+# StudyNotify - Plataforma de Estudos e Notificações
 
 ## Project Overview
-Spring Boot 3.2.5 application for sending email notifications.
+Spring Boot 3.2.5 application that started as an email notification system and is evolving into a **local study platform** for the student profile **Henrique**. In general, it is a **study content repository**: contents (questions and readings) are collected via scraping/queries, stored in the database, and organized in the best way for studying (by topic, difficulty, and study method).
+
+It combines a study checklist, periodic web notifications (SSE), optional email reminders, and (planned) modules for topics, question practice, content ingestion/summaries, and study techniques (Pomodoro, Feynman, session planner).
+
+Single-user mode (no authentication): the profile "Henrique" is the default/only user.
 
 ## Current Stack
 - **Java**: 17
@@ -9,11 +13,12 @@ Spring Boot 3.2.5 application for sending email notifications.
 - **Mail**: spring-boot-starter-mail (JavaMailSender)
 - **Templates**: spring-boot-starter-thymeleaf
 - **Web**: spring-boot-starter-web + validation
-- **Persistence**: spring-boot-starter-data-jpa + H2 (in-memory)
+- **Persistence**: spring-boot-starter-data-jpa + H2 (in-memory by default; file-based optional for local persistence)
 - **Resilience**: spring-retry + spring-boot-starter-aop
 - **Async**: @EnableAsync / @Async
 - **Build**: Maven
 - **Test**: JUnit 5 + Mockito + Awaitility
+- **Frontend**: Thymeleaf template + vanilla JavaScript (SSE client)
 
 ## Project Structure
 ```
@@ -29,25 +34,38 @@ StudyNotify/
 │   │   │   │   ├── MailConfig.java       # Builds named JavaMailSender beans
 │   │   │   │   └── MailSenderRegistry.java
 │   │   │   ├── controller/
-│   │   │   │   ├── EmailController.java        # /api/emails/*
-│   │   │   │   └── EmailQueueController.java   # /api/emails/queue/*
+│   │   │   │   ├── ChecklistController.java        # /api/checklist/*
+│   │   │   │   ├── EmailConfigController.java      # /api/email-config/*
+│   │   │   │   ├── EmailController.java            # /api/emails/*
+│   │   │   │   ├── EmailQueueController.java       # /api/emails/queue/*
+│   │   │   │   ├── NotificationConfigController.java # /api/notification-config/*
+│   │   │   │   ├── NotificationController.java     # /api/notifications/*
+│   │   │   │   └── WebController.java
 │   │   │   ├── dto/EmailRequest.java
 │   │   │   ├── entity/
+│   │   │   │   ├── ChecklistItem.java
 │   │   │   │   ├── EmailQueue.java
 │   │   │   │   └── EmailStatus.java
-│   │   │   ├── repository/EmailQueueRepository.java
+│   │   │   ├── repository/
+│   │   │   │   ├── ChecklistItemRepository.java
+│   │   │   │   └── EmailQueueRepository.java
 │   │   │   ├── scheduler/EmailQueueScheduler.java
 │   │   │   └── service/
-│   │   │       ├── EmailService.java          # Sync sending + retry + templates
 │   │   │       ├── AsyncEmailService.java     # @Async facade
-│   │   │       └── EmailQueueService.java     # Queue + persistence
+│   │   │       ├── ChecklistService.java
+│   │   │       ├── EmailQueueService.java     # Queue + persistence
+│   │   │       ├── EmailService.java          # Sync sending + retry + templates
+│   │   │       └── NotificationService.java
 │   │   └── resources/
 │   │       ├── application.properties
-│   │       └── templates/email/welcome.html
+│   │       └── templates/
+│   │           ├── index.html
+│   │           └── email/welcome.html
 │   └── test/
-│       └── java/org/example/
-│           ├── AppTest.java             # Context load test
-│           └── EmailServiceTest.java    # Email service unit test
+│       └── java/org/example/...
+├── frontend/
+│   └── index.html
+└── target/...
 ```
 
 ## Configuration (application.properties)
@@ -60,7 +78,7 @@ spring.mail.properties.mail.smtp.auth=true
 spring.mail.properties.mail.smtp.starttls.enable=true
 spring.mail.properties.mail.smtp.starttls.required=true
 
-# H2 (in-memory)
+# H2 (in-memory by default)
 spring.datasource.url=jdbc:h2:mem:studynotify;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
 spring.jpa.hibernate.ddl-auto=update
 spring.h2.console.enabled=true
@@ -74,6 +92,8 @@ studynotify.notification.message=Você tem uma notificação de estudo pendente.
 studynotify.email.enabled=false
 studynotify.email.to=seu-email@gmail.com
 ```
+
+> For local persistence across restarts, switch H2 to file mode: `jdbc:h2:file:./data/studynotify`.
 
 ## EmailService API
 ```java
@@ -90,7 +110,7 @@ public class EmailService {
 All send methods are annotated `@Retryable(maxAttempts = 3, backoff = @Backoff(delay = 1000))` with `@Recover` fallbacks.
 `AsyncEmailService` exposes the same methods annotated `@Async`.
 
-## REST API
+## REST API (existing)
 | Method | Path | Description |
 |--------|------|-------------|
 | POST | `/api/emails/text` | Send plain text email (async) |
@@ -99,6 +119,17 @@ All send methods are annotated `@Retryable(maxAttempts = 3, backoff = @Backoff(d
 | POST | `/api/emails/queue/text?provider=&scheduledAt=` | Enqueue text email |
 | POST | `/api/emails/queue/html?provider=&scheduledAt=` | Enqueue HTML email |
 | POST | `/api/emails/queue/template?provider=&scheduledAt=` | Enqueue templated email |
+| GET  | `/api/checklist` | List checklist items |
+| POST | `/api/checklist` | Create checklist item |
+| PUT  | `/api/checklist/{id}/toggle` | Toggle checklist item (trigger dismisses notification) |
+| DELETE | `/api/checklist/{id}` | Delete checklist item |
+| GET  | `/api/notifications/stream` | SSE stream (notification / dismiss) |
+| POST | `/api/notifications/dismiss` | Dismiss active notification |
+| GET  | `/api/email-config` | Get email notification config |
+| POST | `/api/email-config/toggle` | Toggle email notifications |
+| GET  | `/api/notification-config` | Get web notification config |
+| POST | `/api/notification-config/toggle` | Toggle web notifications |
+| POST | `/api/notification-config/time` | Set notification time |
 
 Queued emails are persisted in H2 and processed every 5s by `EmailQueueScheduler`.
 `EmailQueue` status flow: `PENDING` → `SENT` / `FAILED`.
@@ -116,39 +147,7 @@ Queued emails are persisted in H2 and processed every 5s by `EmailQueueScheduler
    ```bash
    mvn spring-boot:run
    ```
-
-## Usage
-```java
-@Autowired
-private AsyncEmailService emailService; // ou EmailService para envio síncrono
-
-// Texto simples
-emailService.sendEmail("destino@email.com", "Assunto", "Corpo do email");
-
-// HTML
-emailService.sendHtmlEmail("destino@email.com", "Assunto", "<h1>Olá</h1>");
-
-// Template Thymeleaf (templates/email/welcome.html)
-emailService.sendTemplatedEmail("destino@email.com", "Assunto", "email/welcome",
-        Map.of("name", "Maria", "message", "Bem-vinda!"));
-
-// Usando um provedor SMTP específico
-emailService.sendEmail("sendgrid", "destino@email.com", "Assunto", "Corpo");
-
-// Enfileirar para processamento em background (com agendamento opcional)
-queueService.enqueueText("default", "destino@email.com", "Assunto", "Corpo",
-        LocalDateTime.now().plusHours(1));
-```
-
-## Thymeleaf Template Example (`src/main/resources/templates/email/welcome.html`)
-```html
-<html xmlns:th="http://www.thymeleaf.org">
-<body>
-    <h1 th:text="'Olá, ' + ${name} + '!'">Olá!</h1>
-    <p th:text="${message}">Mensagem padrão.</p>
-</body>
-</html>
-```
+   Access `http://localhost:8080`.
 
 ## Commands
 | Command | Description |
@@ -164,7 +163,7 @@ queueService.enqueueText("default", "destino@email.com", "Assunto", "Corpo",
 - ✅ EmailControllerTest - 5 integration tests (text, html, template, validation)
 - ✅ EmailQueueControllerTest - 6 integration tests (text, html, template, with provider/scheduledAt, validation)
 
-## Implemented (was Next Steps)
+## Implemented (current)
 - [x] HTML email support (MimeMessageHelper)
 - [x] Email templates (Thymeleaf)
 - [x] Async email sending (@Async)
@@ -173,11 +172,71 @@ queueService.enqueueText("default", "destino@email.com", "Assunto", "Corpo",
 - [x] Email queue/persistence (JPA + H2)
 - [x] Configuration for multiple SMTP providers
 - [x] Email scheduling (scheduler + `scheduledAt`)
+- [x] Checklist de estudo com itens gatilho
+- [x] Notificações web via SSE + notificação por e-mail opcional
+- [x] Configuração de horário de notificação
 
-## Next Steps (Planned)
-- [x] Integration tests for controllers
-- [x] Email notifications + checklist trigger (single-user toggle in UI)
+## Adaptations (roadmap → projeto atual)
+The original roadmap assumed a frontend-only app with `localStorage`. This project instead uses a **Spring Boot backend with JPA/H2**, a **Thymeleaf + vanilla JS frontend**, and **single-user mode (Henrique)**. Therefore:
+- "Persistência local" is provided by **H2 + JPA entities/repositories** (optionally file-based H2) instead of `localStorage`/JSON.
+- "Dashboard do estudante" is served by the existing web layer (`/` → `templates/index.html`) plus new REST endpoints, not a separate SPA.
+- "Perfil (Henrique)" is a single-user profile (no auth); stored as a `Profile`/`Student` entity or application config.
+- New modules (topics, questions, documents, summaries, pomodoro) will be added as **JPA entities + services + REST controllers + UI sections**, reusing the existing notification/email infrastructure (study reminders).
+- File uploads and web scraping require new dependencies (e.g. Apache PDFBox, Jsoup) and local storage under `./data`.
+
+---
+
+## Roadmap de Estudos (Etapas)
+
+### Etapa 1: Estrutura Base Local & Perfil
+Objetivo: criar a estrutura inicial da plataforma de estudos e centralizar os dados locais.
+
+- [ ] **Configuração do Ambiente / Persistência**: consolidar persistência local via JPA + H2 (file-based opcional); criar migrações/seed inicial.
+- [ ] **Perfil do Estudante (Henrique)**: entidade `Profile`/`Student` (nome, e-mail, avatar opcional) e exibição no dashboard; single-user.
+- [ ] **Dashboard do Estudante**: visão geral de progresso básico (tópicos cadastrados, questões respondidas, taxa de acerto, tempo estudado) na página principal.
+- [ ] **Gerenciador de Tópicos/Matérias**: CRUD de disciplinas (`Topic`: id, nome, descrição, cor, createdAt) com endpoints `/api/topics`; seed inicial: Java, Spring Boot, Estrutura de Dados, Arquitetura.
+
+### Etapa 2: Módulo de Resolução de Questões
+Objetivo: permitir o treino de questões técnicas e de concursos/certificações.
+
+- [ ] **Banco de Questões Local**: entidade `Question` (pergunta, alternativas A–D, resposta correta, explicação/gabarito comentado, categoria, tópico) + `QuestionAttempt` (escolha, correto/errado, data).
+- [ ] **Interface de Resolução**: exibição dinâmica de perguntas, seleção de alternativas, feedback imediato (certo/errado) com gabarito comentado.
+- [ ] **Métricas e Histórico**: registro de erros/acertos por matéria, taxa de precisão (%) e filtro para re-resolver questões erradas (`/api/questions/wrong`).
+- [ ] **Endpoints**: `/api/questions` (CRUD), `/api/questions/quiz`, `/api/questions/{id}/answer`, `/api/metrics`.
+
+### Etapa 3: Módulo de Conteúdo e Extração de Resumos
+Objetivo: ingerir documentos e artigos para estudo sintetizado.
+
+- [ ] **Processamento de Documentos Locais**: upload/leitura de `.pdf`, `.md`, `.txt` (multipart `/api/documents/upload`); armazenamento em `./data/uploads`; extração de texto (PDFBox para PDF).
+- [ ] **Web Scraping / Extrator de Artigos**: entrada de URLs (blogs técnicos, docs oficiais Java/Spring); extração de texto limpo (Jsoup, removendo anúncios/menus/scripts).
+- [ ] **Resumos & Flashcards**: entidades `Summary`, `Highlight`, `Flashcard` vinculadas a tópicos; leitor de resumos com highlighter e notas.
+- [ ] **Endpoints**: `/api/documents`, `/api/documents/{id}/text`, `/api/articles/extract`, `/api/summaries`, `/api/flashcards`.
+
+### Etapa 4: Métodos de Estudo e Cronômetros
+Objetivo: aumentar a produtividade com técnicas comprovadas de foco.
+
+- [ ] **Cronômetro Pomodoro Customizável**: tempos configuráveis (ex.: 25 min foco / 5 min descanso), alertas sonoros/visuais de transição; registro de sessões.
+- [ ] **Técnica Feynman / Bloco de Anotações**: área dedicada para explicar conceitos com próprias palavras ao final de cada sessão (`Note`/Feynman).
+- [ ] **Planejador de Sessões**: registro do tempo total estudado por matéria/dia (`StudySession`: tópico, início, fim, duração, tipo foco/pausa, notas) e agregações.
+
+### Integrações com infraestrutura existente
+- [ ] Reaproveitar notificações SSE/e-mail para lembretes de estudo por tópico/horário.
+- [ ] Vincular questões/resumos aos itens da checklist de estudo existente.
+
+---
+
+## Possível Melhoria Futura (não prioritária)
+- **Geração de Conteúdo com LLM Local**: usar um modelo local (ex.: Ollama/LM Studio) como copiloto de autoria para gerar rascunhos de questões (com alternativas, gabarito comentado e dificuldade) e sugerir trilhas/roadmaps de estudo por tópico. Fluxo proposto: geração de `QuestionDraft` → revisão/aprovação → virar `Question` oficial; roadmap assistido por métricas de desempenho. Requer validação humana, deduplicação e grounding no corpus local (resumos/docs) para evitar alucinações. Considerar apenas após as Etapas 1–4 estarem estáveis.
+
+## Next Steps (Engineering)
 - [ ] Ops/metrics (email send counters, health indicators)
 - [ ] Production database (PostgreSQL instead of H2)
 - [ ] Security on the REST API (API key / OAuth2)
 - [ ] More templates (welcome, reminder, digest)
+- [ ] Testes para novos módulos (topics, questions, documents, study sessions)
+
+## Notes
+- A notificação inicial pode aparecer logo na inicialização (o scheduler roda com delay 0).
+- Para desativar o envio automático de e-mail, basta `studynotify.email.enabled=false`.
+- A senha do remetente é uma **App Password**, nunca a senha normal do Gmail. Se vazar, revogue-a no painel do Google e gere outra.
+- Persistência: H2 in-memory por padrão; para dados locais persistentes, use `jdbc:h2:file:./data/studynotify`.
