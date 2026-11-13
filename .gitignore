@@ -36,5 +36,15 @@ build/
 ### VS Code ###
 .vscode/
 
+### Local data (H2 file-based) ###
+data/
+
+### Frontend (Node/Vite) ###
+frontend/node_modules/
+frontend/dist/
+frontend/*.tsbuildinfo
+frontend/vite.config.js
+frontend/vite.config.d.ts
+
 ### Mac OS ###
 .DS_Store

@@ -18,7 +18,7 @@ Single-user mode (no authentication): the profile "Henrique" is the default/only
 - **Async**: @EnableAsync / @Async
 - **Build**: Maven
 - **Test**: JUnit 5 + Mockito + Awaitility
-- **Frontend**: Thymeleaf template + vanilla JavaScript (SSE client)
+- **Frontend**: Separate React + Vite + TypeScript app under `frontend/` (SSE client); Thymeleaf retained only for email templates
 
 ## Project Structure
 ```
@@ -63,8 +63,10 @@ StudyNotify/
 │   │           └── email/welcome.html
 │   └── test/
 │       └── java/org/example/...
-├── frontend/
-│   └── index.html
+├── frontend/                    # React + Vite + TS (separate app)
+│   ├── package.json
+│   ├── index.html
+│   └── src/
 └── target/...
 ```
 
@@ -179,7 +181,7 @@ Queued emails are persisted in H2 and processed every 5s by `EmailQueueScheduler
 ## Adaptations (roadmap → projeto atual)
 The original roadmap assumed a frontend-only app with `localStorage`. This project instead uses a **Spring Boot backend with JPA/H2**, a **Thymeleaf + vanilla JS frontend**, and **single-user mode (Henrique)**. Therefore:
 - "Persistência local" is provided by **H2 + JPA entities/repositories** (optionally file-based H2) instead of `localStorage`/JSON.
-- "Dashboard do estudante" is served by the existing web layer (`/` → `templates/index.html`) plus new REST endpoints, not a separate SPA.
+- "Dashboard do estudante" is served by the separate frontend app (`frontend/`) consuming REST endpoints (CORS enabled), not Thymeleaf.
 - "Perfil (Henrique)" is a single-user profile (no auth); stored as a `Profile`/`Student` entity or application config.
 - New modules (topics, questions, documents, summaries, pomodoro) will be added as **JPA entities + services + REST controllers + UI sections**, reusing the existing notification/email infrastructure (study reminders).
 - File uploads and web scraping require new dependencies (e.g. Apache PDFBox, Jsoup) and local storage under `./data`.

@@ -57,13 +57,23 @@ studynotify.notification.title=Hora de estudar!
 studynotify.notification.message=Você tem uma notificação de estudo pendente...
 ```
 
-## Execução
+## Execução (backend)
 
 ```bash
 mvn spring-boot:run
 ```
 
-Acesse `http://localhost:8080`.
+Backend API em `http://localhost:8080` (CORS habilitado para o frontend).
+
+## Execução (frontend)
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Frontend em `http://localhost:5173` (proxy `/api` → backend). Build de produção: `npm run build`.
 
 ## Funcionalidades
 
