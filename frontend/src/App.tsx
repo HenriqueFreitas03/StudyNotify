@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
+import StudyPage from './StudyPage';
 
 interface ChecklistItem {
   id: number;
@@ -27,13 +28,26 @@ interface Profile {
   avatarUrl?: string;
 }
 
+interface DashboardSummary {
+  profileName: string;
+  topicsCount: number;
+  checklistTotal: number;
+  checklistCompleted: number;
+  questionsAnswered: number;
+  correctAnswers: number;
+  accuracyPercent: number;
+  studyTimeMinutes: number;
+}
+
 export default function App() {
+  const [view, setView] = useState<'dashboard' | 'study'>('dashboard');
   const [items, setItems] = useState<ChecklistItem[]>([]);
   const [conn, setConn] = useState(false);
   const [connText, setConnText] = useState('conectando...');
   const [notif, setNotif] = useState<{ title: string; message: string } | null>(null);
 
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [dashboard, setDashboard] = useState<DashboardSummary | null>(null);
   const [profileName, setProfileName] = useState('');
   const [profileEmail, setProfileEmail] = useState('');
 
@@ -84,6 +98,14 @@ export default function App() {
       /* ignore */
     }
   }
+  async function loadDashboard() {
+    try {
+      const d = await api<DashboardSummary>('/api/dashboard');
+      setDashboard(d);
+    } catch {
+      /* ignore */
+    }
+  }
   async function saveProfile() {
     try {
       const p = await api<Profile>('/api/profile', {
@@ -97,10 +119,11 @@ export default function App() {
   }
 
   useEffect(() => {
-    loadChecklist();
-    loadEmailConfig();
-    loadNotifConfig();
-    loadProfile();
+     loadChecklist();
+     loadEmailConfig();
+     loadNotifConfig();
+     loadProfile();
+     loadDashboard();
 
     const es = new EventSource('/api/notifications/stream');
     es.onopen = () => { setConn(true); setConnText('conectado'); };
@@ -115,10 +138,12 @@ export default function App() {
   async function toggleItem(id: number) {
     await api(`/api/checklist/${id}/toggle`, { method: 'PUT' });
     await loadChecklist();
+    await loadDashboard();
   }
   async function deleteItem(id: number) {
     await api(`/api/checklist/${id}`, { method: 'DELETE' });
     await loadChecklist();
+    await loadDashboard();
   }
   async function updateItemNotif(id: number, body: { enabled?: boolean; time?: string }) {
     await api(`/api/checklist/${id}/notification`, { method: 'PUT', body: JSON.stringify(body) });
@@ -135,7 +160,8 @@ export default function App() {
     setNewTrigger(false);
     setNewTime('');
     setNewNotify(true);
-    await loadChecklist();
+     await loadChecklist();
+     await loadDashboard();
   }
 
   async function toggleEmail(enabled: boolean) {
@@ -173,8 +199,24 @@ export default function App() {
       <header>
         <h1>StudyNotify</h1>
         <p>Olá, {profile?.name || 'Henrique'} — notificações periódicas desativadas apenas ao marcar a tarefa da checklist.</p>
+        <div className="add-row" style={{ marginTop: '.5rem' }}>
+          <button onClick={() => setView('dashboard')}>Dashboard</button>
+          <button onClick={() => setView('study')}>Estudos</button>
+        </div>
       </header>
       <main>
+        {view === 'study' ? <StudyPage /> : (
+        <>
+        <div className="card">
+          <h2>Dashboard</h2>
+          <div className="add-row" style={{ flexWrap: 'wrap' }}>
+            <span className="status">Olá, {dashboard?.profileName || profile?.name || 'Henrique'}</span>
+            <span className="status">Tópicos: {dashboard?.topicsCount ?? 0}</span>
+            <span className="status">Checklist: {dashboard?.checklistCompleted ?? 0}/{dashboard?.checklistTotal ?? 0}</span>
+            <span className="status">Questões: {dashboard?.questionsAnswered ?? 0} (acerto {dashboard?.accuracyPercent ?? 0}%)</span>
+            <span className="status">Tempo estudado: {dashboard?.studyTimeMinutes ?? 0} min</span>
+          </div>
+        </div>
         <div className="card">
           <h2>Perfil</h2>
           <div className="add-row">
@@ -245,6 +287,8 @@ export default function App() {
             só desaparece quando você marca a tarefa marcada como <em>gatilho</em> na checklist.
           </p>
         </div>
+        </>
+        )}
       </main>
 
       {notif && (

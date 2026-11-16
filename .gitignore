@@ -39,6 +39,9 @@ build/
 ### Local data (H2 file-based) ###
 data/
 
+### Environment variables ###
+.env
+
 ### Frontend (Node/Vite) ###
 frontend/node_modules/
 frontend/dist/
