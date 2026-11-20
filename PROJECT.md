@@ -177,6 +177,7 @@ Queued emails are persisted in H2 and processed every 5s by `EmailQueueScheduler
 - [x] Checklist de estudo com itens gatilho
 - [x] Notificações web via SSE + notificação por e-mail opcional
 - [x] Configuração de horário de notificação
+- [x] Gerenciador de topicos/materias (CRUD /api/topics + seed + dashboard)
 
 ## Adaptations (roadmap → projeto atual)
 The original roadmap assumed a frontend-only app with `localStorage`. This project instead uses a **Spring Boot backend with JPA/H2**, a **Thymeleaf + vanilla JS frontend**, and **single-user mode (Henrique)**. Therefore:
@@ -196,30 +197,30 @@ Objetivo: criar a estrutura inicial da plataforma de estudos e centralizar os da
 - [ ] **Configuração do Ambiente / Persistência**: consolidar persistência local via JPA + H2 (file-based opcional); criar migrações/seed inicial.
 - [ ] **Perfil do Estudante (Henrique)**: entidade `Profile`/`Student` (nome, e-mail, avatar opcional) e exibição no dashboard; single-user.
 - [x] **Dashboard do Estudante**: visão geral de progresso básico (tópicos cadastrados, questões respondidas, taxa de acerto, tempo estudado) na página principal (`/api/dashboard`).
-- [ ] **Gerenciador de Tópicos/Matérias**: CRUD de disciplinas (`Topic`: id, nome, descrição, cor, createdAt) com endpoints `/api/topics`; seed inicial: Java, Spring Boot, Estrutura de Dados, Arquitetura.
+- [x] **Gerenciador de Tópicos/Matérias**: CRUD de disciplinas (`Topic`: id, nome, descrição, cor, createdAt) com endpoints `/api/topics`; seed inicial: Java, Spring Boot, Estrutura de Dados, Arquitetura.
 
 ### Etapa 2: Módulo de Resolução de Questões
 Objetivo: permitir o treino de questões técnicas e de concursos/certificações.
 
-- [ ] **Banco de Questões Local**: entidade `Question` (pergunta, alternativas A–D, resposta correta, explicação/gabarito comentado, categoria, tópico) + `QuestionAttempt` (escolha, correto/errado, data).
-- [ ] **Interface de Resolução**: exibição dinâmica de perguntas, seleção de alternativas, feedback imediato (certo/errado) com gabarito comentado.
-- [ ] **Métricas e Histórico**: registro de erros/acertos por matéria, taxa de precisão (%) e filtro para re-resolver questões erradas (`/api/questions/wrong`).
-- [ ] **Endpoints**: `/api/questions` (CRUD), `/api/questions/quiz`, `/api/questions/{id}/answer`, `/api/metrics`.
+- [x] **Banco de Questões Local**: entidade `Question` (pergunta, alternativas A–D, resposta correta, explicação/gabarito comentado, categoria, tópico) + `QuestionAttempt` (escolha, correto/errado, data).
+- [x] **Interface de Resolução**: exibição dinâmica de perguntas, seleção de alternativas, feedback imediato (certo/errado) com gabarito comentado.
+- [x] **Métricas e Histórico**: registro de erros/acertos por matéria, taxa de precisão (%) e filtro para re-resolver questões erradas (`/api/questions/wrong`).
+- [x] **Endpoints**: `/api/questions` (CRUD), `/api/questions/quiz`, `/api/questions/{id}/answer`, `/api/metrics`.
 
 ### Etapa 3: Módulo de Conteúdo e Extração de Resumos
 Objetivo: ingerir documentos e artigos para estudo sintetizado.
 
-- [ ] **Processamento de Documentos Locais**: upload/leitura de `.pdf`, `.md`, `.txt` (multipart `/api/documents/upload`); armazenamento em `./data/uploads`; extração de texto (PDFBox para PDF).
-- [ ] **Web Scraping / Extrator de Artigos**: entrada de URLs (blogs técnicos, docs oficiais Java/Spring); extração de texto limpo (Jsoup, removendo anúncios/menus/scripts).
-- [ ] **Resumos & Flashcards**: entidades `Summary`, `Highlight`, `Flashcard` vinculadas a tópicos; leitor de resumos com highlighter e notas.
-- [ ] **Endpoints**: `/api/documents`, `/api/documents/{id}/text`, `/api/articles/extract`, `/api/summaries`, `/api/flashcards`.
+- [x] **Processamento de Documentos Locais**: upload/leitura de `.pdf`, `.md`, `.txt` (multipart `/api/documents/upload`); armazenamento em `./data/uploads`; extração de texto (PDFBox para PDF).
+- [x] **Web Scraping / Extrator de Artigos**: entrada de URLs (blogs técnicos, docs oficiais Java/Spring); extração de texto limpo (Jsoup, removendo anúncios/menus/scripts).
+- [x] **Resumos & Flashcards**: entidades `Summary`, `Highlight`, `Flashcard` vinculadas a tópicos; leitor de resumos com highlighter e notas.
+- [x] **Endpoints**: `/api/documents`, `/api/documents/{id}/text`, `/api/articles/extract`, `/api/summaries`, `/api/flashcards`.
 
 ### Etapa 4: Métodos de Estudo e Cronômetros
 Objetivo: aumentar a produtividade com técnicas comprovadas de foco.
 
-- [ ] **Cronômetro Pomodoro Customizável**: tempos configuráveis (ex.: 25 min foco / 5 min descanso), alertas sonoros/visuais de transição; registro de sessões.
-- [ ] **Técnica Feynman / Bloco de Anotações**: área dedicada para explicar conceitos com próprias palavras ao final de cada sessão (`Note`/Feynman).
-- [ ] **Planejador de Sessões**: registro do tempo total estudado por matéria/dia (`StudySession`: tópico, início, fim, duração, tipo foco/pausa, notas) e agregações.
+- [x] **Cronômetro Pomodoro Customizável**: tempos configuráveis (ex.: 25 min foco / 5 min descanso), alertas sonoros/visuais de transição; registro de sessões.
+- [x] **Técnica Feynman / Bloco de Anotações**: área dedicada para explicar conceitos com próprias palavras ao final de cada sessão (`Note`/Feynman).
+- [x] **Planejador de Sessões**: registro do tempo total estudado por matéria/dia (`StudySession`: tópico, início, fim, duração, tipo foco/pausa, notas) e agregações.
 
 ### Integrações com infraestrutura existente
 - [ ] Reaproveitar notificações SSE/e-mail para lembretes de estudo por tópico/horário.
@@ -231,7 +232,7 @@ Objetivo: aumentar a produtividade com técnicas comprovadas de foco.
 - **Geração de Conteúdo com LLM Local**: usar um modelo local (ex.: Ollama/LM Studio) como copiloto de autoria para gerar rascunhos de questões (com alternativas, gabarito comentado e dificuldade) e sugerir trilhas/roadmaps de estudo por tópico. Fluxo proposto: geração de `QuestionDraft` → revisão/aprovação → virar `Question` oficial; roadmap assistido por métricas de desempenho. Requer validação humana, deduplicação e grounding no corpus local (resumos/docs) para evitar alucinações. Considerar apenas após as Etapas 1–4 estarem estáveis.
 
 ## Next Steps (Engineering)
-- [ ] Ops/metrics (email send counters, health indicators)
+- [x] Ops/metrics (actuator health + info)
 - [ ] Production database (PostgreSQL instead of H2)
 - [ ] Security on the REST API (API key / OAuth2)
 - [ ] More templates (welcome, reminder, digest)
@@ -242,3 +243,56 @@ Objetivo: aumentar a produtividade com técnicas comprovadas de foco.
 - Para desativar o envio automático de e-mail, basta `studynotify.email.enabled=false`.
 - A senha do remetente é uma **App Password**, nunca a senha normal do Gmail. Se vazar, revogue-a no painel do Google e gere outra.
 - Persistência: H2 in-memory por padrão; para dados locais persistentes, use `jdbc:h2:file:./data/studynotify`.
+---
+
+## Plano de Evolu��o (proposto)
+
+### Fase 1 � Ingest�o RSS + conte�do por t�pico
+- Entidades: FeedSource, FeedItem; repos, RssIngestionService (Jsoup XML), FeedController.
+- Cria FeedItems e Summaries por t�pico; dedup por link; fetch manual.
+- UI: se��o Feeds.
+
+### Fase 2 � Auto-cria��o de t�pico (busca + cria quest�es/textos)
+- Entidade QuestionDraft; TopicBootstrapService; aprova��o manual promove para Question.
+- Endpoints: POST /api/topics/{id}/bootstrap, /api/question-drafts, approve.
+
+### Fase 3 � Roadmap por horas (backend/frontend)
+- Entidades Roadmap, RoadmapItem; RoadmapService/Controller; seed com horas.
+- Progresso por �rea (BACKEND/FRONTEND).
+
+### Fase 4 � M�todos de estudo sequenciais (StudyMethod runner)
+- Entidades StudyMethod, StudyMethodStep, StudyRun; runner consome quest�es/textos em sequ�ncia.
+- Reaproveita Pomodoro como etapa FOCUS.
+
+### Fase 5 � LLM restrito a d�vidas espec�ficas
+- Apenas POST /api/llm/ask (contexto local); remover gera��o massiva da ingest�o/UI.
+
+### Testes
+- Controllers novos no padr�o existente; services com Mockito; frontend build.
+
+---
+
+## Plano de Evolucao (proposto)
+
+### Fase 1 - Ingestao RSS + conteudo por topico
+- Entidades: FeedSource, FeedItem; repos, RssIngestionService (Jsoup XML), FeedController.
+- Cria FeedItems e Summaries por topico; dedup por link; fetch manual.
+- UI: secao Feeds.
+
+### Fase 2 - Auto-criacao de topico (busca + cria questoes/textos)
+- Entidade QuestionDraft; TopicBootstrapService; aprovacao manual promove para Question.
+- Endpoints: POST /api/topics/{id}/bootstrap, /api/question-drafts, approve.
+
+### Fase 3 - Roadmap por horas (backend/frontend)
+- Entidades Roadmap, RoadmapItem; RoadmapService/Controller; seed com horas.
+- Progresso por area (BACKEND/FRONTEND).
+
+### Fase 4 - Metodos de estudo sequenciais (StudyMethod runner)
+- Entidades StudyMethod, StudyMethodStep, StudyRun; runner consome questoes/textos em sequencia.
+- Reaproveita Pomodoro como etapa FOCUS.
+
+### Fase 5 - LLM restrito a duvidas especificas
+- Apenas POST /api/llm/ask (contexto local); remover geracao massiva da ingestao/UI.
+
+### Testes
+- Controllers novos no padrao existente; services com Mockito; frontend build.

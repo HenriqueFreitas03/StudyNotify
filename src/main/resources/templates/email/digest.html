@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><title>Resumo diario</title></head>
+<body>
+  <h2>Resumo do dia</h2>
+  <p>Questoes respondidas: <span th:text="${answered}">0</span></p>
+  <p>Acertos: <span th:text="${correct}">0</span></p>
+  <p>Precisao: <span th:text="${accuracy}">0</span>%</p>
+  <p>Tempo estudado: <span th:text="${minutes}">0</span> min</p>
+</body>
+</html>

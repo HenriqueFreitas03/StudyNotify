@@ -1,0 +1,62 @@
+package org.example.controller;
+
+import org.example.entity.Summary;
+import org.example.service.SummaryService;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/summaries")
+public class SummaryController {
+
+    private final SummaryService service;
+
+    public SummaryController(SummaryService service) {
+        this.service = service;
+    }
+
+    @GetMapping
+    public List<Summary> list() { return service.findAll(); }
+
+    @GetMapping("/{id}")
+    public Summary get(@PathVariable("id") Long id) { return service.findById(id); }
+
+    @PostMapping
+    public Summary create(@RequestBody Map<String, Object> body) {
+        String title = String.valueOf(body.getOrDefault("title", "")).trim();
+        if (title.isEmpty()) throw new IllegalArgumentException("title is required");
+        String content = body.get("content") == null ? "" : String.valueOf(body.get("content"));
+        Long topicId = parseLong(body.get("topicId"));
+        return service.create(title, content, topicId);
+    }
+
+    @PutMapping("/{id}")
+    public Summary update(@PathVariable("id") Long id, @RequestBody Map<String, Object> body) {
+        String title = body.containsKey("title") ? String.valueOf(body.get("title")) : null;
+        String content = body.containsKey("content") ? String.valueOf(body.get("content")) : null;
+        Long topicId = body.containsKey("topicId") ? parseLong(body.get("topicId")) : null;
+        Boolean clearTopic = body.containsKey("clearTopic") ? Boolean.parseBoolean(String.valueOf(body.get("clearTopic"))) : null;
+        return service.update(id, title, content, topicId, clearTopic);
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable("id") Long id) {
+        service.delete(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    private static Long parseLong(Object obj) {
+        if (obj == null) return null;
+        try { return Long.parseLong(String.valueOf(obj)); } catch (NumberFormatException e) { return null; }
+    }
+}

@@ -13,10 +13,16 @@ public class DashboardService {
 
     private final ChecklistService checklistService;
     private final ProfileService profileService;
+    private final TopicService topicService;
+    private final QuestionService questionService;
+    private final StudySessionService studySessionService;
 
-    public DashboardService(ChecklistService checklistService, ProfileService profileService) {
+    public DashboardService(ChecklistService checklistService, ProfileService profileService, TopicService topicService, QuestionService questionService, StudySessionService studySessionService) {
         this.checklistService = checklistService;
         this.profileService = profileService;
+        this.topicService = topicService;
+        this.questionService = questionService;
+        this.studySessionService = studySessionService;
     }
 
     @Transactional(readOnly = true)
@@ -27,13 +33,13 @@ public class DashboardService {
         Profile profile = profileService.get();
         return new DashboardSummary(
                 profile != null ? profile.getName() : "Henrique",
-                0L,
+                topicService.count(),
                 total,
                 completed,
-                0L,
-                0L,
-                0.0,
-                0L
+                questionService.countAnsweredQuestions(),
+                questionService.countCorrectAnswers(),
+                questionService.accuracyPercent(),
+                studySessionService.totalFocusMinutes()
         );
     }
 }
