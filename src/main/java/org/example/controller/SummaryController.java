@@ -42,8 +42,10 @@ public class SummaryController {
 
     @PutMapping("/{id}")
     public Summary update(@PathVariable("id") Long id, @RequestBody Map<String, Object> body) {
-        String title = body.containsKey("title") ? String.valueOf(body.get("title")) : null;
-        String content = body.containsKey("content") ? String.valueOf(body.get("content")) : null;
+        Object titleObj = body.get("title");
+        String title = body.containsKey("title") && titleObj != null ? String.valueOf(titleObj) : null;
+        Object contentObj = body.get("content");
+        String content = body.containsKey("content") && contentObj != null ? String.valueOf(contentObj) : null;
         Long topicId = body.containsKey("topicId") ? parseLong(body.get("topicId")) : null;
         Boolean clearTopic = body.containsKey("clearTopic") ? Boolean.parseBoolean(String.valueOf(body.get("clearTopic"))) : null;
         return service.update(id, title, content, topicId, clearTopic);

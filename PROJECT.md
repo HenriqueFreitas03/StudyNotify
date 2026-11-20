@@ -178,6 +178,10 @@ Queued emails are persisted in H2 and processed every 5s by `EmailQueueScheduler
 - [x] Notificações web via SSE + notificação por e-mail opcional
 - [x] Configuração de horário de notificação
 - [x] Gerenciador de topicos/materias (CRUD /api/topics + seed + dashboard)
+- [x] Ingestao RSS/feeds (FeedSource, FeedItem, /api/feeds/*; dedup por link; cria summaries por topico)
+- [x] Auto-criacao de topico (QuestionDraft, TopicBootstrapService, /api/topics/{id}/bootstrap, /api/question-drafts, approve/reject)
+- [x] Roadmap por horas (RoadmapItem, /api/roadmap/*, progresso por area BACKEND/FRONTEND)
+- [x] Ingestao de sites/GitHub (RSS ou scraping) via /api/ingestion/site e seed de fontes importantes
 
 ## Adaptations (roadmap → projeto atual)
 The original roadmap assumed a frontend-only app with `localStorage`. This project instead uses a **Spring Boot backend with JPA/H2**, a **Thymeleaf + vanilla JS frontend**, and **single-user mode (Henrique)**. Therefore:

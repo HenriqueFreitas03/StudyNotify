@@ -90,7 +90,8 @@ export default function StudyPage() {
     try {
       const data = await api<Summary[]>('/api/summaries');
       setSummaries(data);
-      if (data.length && summaryId === null) setSummaryId(data[0].id);
+      if (data.length === 0) { setSummaryId(null); return; }
+      if (summaryId === null || !data.some((s) => s.id === summaryId)) setSummaryId(data[0].id);
     } catch { /* ignore */ }
   }
   async function loadFlashcards() { try { setFlashcards(await api<Flashcard[]>('/api/flashcards')); } catch { /* ignore */ } }
@@ -168,7 +169,7 @@ export default function StudyPage() {
     } catch { /* ignore */ }
   }
   async function deleteSummary(id: number) {
-    try { await api(`/api/summaries/${id}`, { method: 'DELETE' }); await loadSummaries(); } catch { /* ignore */ }
+    try { await api(`/api/summaries/${id}`, { method: 'DELETE' }); if (summaryId === id) setSummaryId(null); await loadSummaries(); } catch { /* ignore */ }
   }
 
   async function createFlashcard() {

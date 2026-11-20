@@ -42,8 +42,10 @@ public class FlashcardController {
 
     @PutMapping("/{id}")
     public Flashcard update(@PathVariable("id") Long id, @RequestBody Map<String, Object> body) {
-        String front = body.containsKey("front") ? String.valueOf(body.get("front")) : null;
-        String back = body.containsKey("back") ? String.valueOf(body.get("back")) : null;
+        Object frontObj = body.get("front");
+        String front = body.containsKey("front") && frontObj != null ? String.valueOf(frontObj) : null;
+        Object backObj = body.get("back");
+        String back = body.containsKey("back") && backObj != null ? String.valueOf(backObj) : null;
         Long topicId = body.containsKey("topicId") ? parseLong(body.get("topicId")) : null;
         Boolean clearTopic = body.containsKey("clearTopic") ? Boolean.parseBoolean(String.valueOf(body.get("clearTopic"))) : null;
         return service.update(id, front, back, topicId, clearTopic);

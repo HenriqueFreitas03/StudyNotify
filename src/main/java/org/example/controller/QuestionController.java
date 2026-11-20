@@ -54,12 +54,17 @@ public class QuestionController {
 
     @PutMapping("/{id}")
     public Question update(@PathVariable("id") Long id, @RequestBody Map<String, Object> body) {
-        String text = body.containsKey("text") || body.containsKey("question")
-                ? String.valueOf(body.getOrDefault("text", body.get("question"))) : null;
+        String text = null;
+        if (body.containsKey("text") || body.containsKey("question")) {
+            Object t = body.getOrDefault("text", body.get("question"));
+            if (t != null) text = String.valueOf(t);
+        }
         List<String> options = body.containsKey("options") ? toStringList(body.get("options")) : null;
         Integer correctAnswer = body.containsKey("correctAnswer") ? parseInt(body.get("correctAnswer"), 0) : null;
-        String explanation = body.containsKey("explanation") ? String.valueOf(body.get("explanation")) : null;
-        String category = body.containsKey("category") ? String.valueOf(body.get("category")) : null;
+        Object explanationObj = body.get("explanation");
+        String explanation = body.containsKey("explanation") && explanationObj != null ? String.valueOf(explanationObj) : null;
+        Object categoryObj = body.get("category");
+        String category = body.containsKey("category") && categoryObj != null ? String.valueOf(categoryObj) : null;
         Long topicId = body.containsKey("topicId") ? parseLong(body.get("topicId")) : null;
         Boolean clearTopic = body.containsKey("clearTopic") ? Boolean.parseBoolean(String.valueOf(body.get("clearTopic"))) : null;
         return service.update(id, text, options, correctAnswer, explanation, category, topicId, clearTopic);
