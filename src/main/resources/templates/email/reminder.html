@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><title>Lembrete de estudo</title></head>
+<body>
+  <h2>Hora de estudar!</h2>
+  <p th:text="${message}">Voce tem uma notificacao de estudo pendente.</p>
+  <p>Topico: <span th:text="${topic}">Geral</span></p>
+</body>
+</html>

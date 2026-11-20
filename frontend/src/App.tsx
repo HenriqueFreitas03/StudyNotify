@@ -28,6 +28,13 @@ interface Profile {
   avatarUrl?: string;
 }
 
+interface Topic {
+  id: number;
+  name: string;
+  description?: string;
+  color?: string;
+}
+
 interface DashboardSummary {
   profileName: string;
   topicsCount: number;
@@ -50,6 +57,9 @@ export default function App() {
   const [dashboard, setDashboard] = useState<DashboardSummary | null>(null);
   const [profileName, setProfileName] = useState('');
   const [profileEmail, setProfileEmail] = useState('');
+
+  const [topics, setTopics] = useState<Topic[]>([]);
+  const [newTopicName, setNewTopicName] = useState('');
 
   const [emailCfg, setEmailCfg] = useState<EmailConfig>({ enabled: false, email: '' });
   const [emailStatus, setEmailStatus] = useState('');
@@ -106,6 +116,35 @@ export default function App() {
       /* ignore */
     }
   }
+  async function loadTopics() {
+    try {
+      const data = await api<Topic[]>('/api/topics');
+      setTopics(data);
+    } catch {
+      /* ignore */
+    }
+  }
+  async function addTopic() {
+    const name = newTopicName.trim();
+    if (!name) return;
+    try {
+      await api('/api/topics', { method: 'POST', body: JSON.stringify({ name }) });
+      setNewTopicName('');
+      await loadTopics();
+      await loadDashboard();
+    } catch {
+      /* ignore */
+    }
+  }
+  async function deleteTopic(id: number) {
+    try {
+      await api(`/api/topics/${id}`, { method: 'DELETE' });
+      await loadTopics();
+      await loadDashboard();
+    } catch {
+      /* ignore */
+    }
+  }
   async function saveProfile() {
     try {
       const p = await api<Profile>('/api/profile', {
@@ -124,6 +163,7 @@ export default function App() {
      loadNotifConfig();
      loadProfile();
      loadDashboard();
+     loadTopics();
 
     const es = new EventSource('/api/notifications/stream');
     es.onopen = () => { setConn(true); setConnText('conectado'); };
@@ -217,6 +257,23 @@ export default function App() {
             <span className="status">Tempo estudado: {dashboard?.studyTimeMinutes ?? 0} min</span>
           </div>
         </div>
+        <div className="card">
+          <h2>Tópicos / Matérias</h2>
+          <ul className="checklist">
+            {topics.map((t) => (
+              <li key={t.id}>
+                <span className="label" style={{ color: t.color || undefined }}>{t.name}</span>
+                {t.description && <span className="status" style={{ marginLeft: '.5rem' }}>{t.description}</span>}
+                <button className="del" onClick={() => deleteTopic(t.id)}>&#10005;</button>
+              </li>
+            ))}
+          </ul>
+          <div className="add-row">
+            <input value={newTopicName} onChange={(e) => setNewTopicName(e.target.value)} placeholder="Novo tópico..." />
+            <button onClick={addTopic}>Adicionar</button>
+          </div>
+        </div>
+
         <div className="card">
           <h2>Perfil</h2>
           <div className="add-row">

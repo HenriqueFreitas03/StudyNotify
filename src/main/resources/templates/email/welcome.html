@@ -1,12 +1,8 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head>
-    <meta charset="UTF-8"/>
-    <title>Welcome</title>
-</head>
+<head><meta charset="UTF-8"><title>Bem-vindo</title></head>
 <body>
-    <h1 th:text="'Olá, ' + ${name} + '!'">Olá!</h1>
-    <p th:text="${message}">Mensagem padrão.</p>
-    <p>Equipe StudyNotify</p>
+  <h1>Bem-vindo, <span th:text="${name}">Henrique</span>!</h1>
+  <p>Seu StudyNotify esta pronto para uso.</p>
 </body>
 </html>
