@@ -36,6 +36,11 @@ public class SummaryService {
 
     public List<Summary> findAll() { return repository.findAll(); }
 
+    public List<Summary> findAll(Long topicId) {
+        if (topicId == null) return findAll();
+        return repository.findByTopicId(topicId);
+    }
+
     public Summary findById(Long id) {
         return repository.findById(id).orElseThrow(() -> new IllegalArgumentException("Summary not found: " + id));
     }

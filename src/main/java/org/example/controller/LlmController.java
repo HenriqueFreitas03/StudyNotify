@@ -25,20 +25,32 @@ public class LlmController {
     }
 
     @PostMapping("/generate")
-    public Map<String, String> generate(@RequestBody Map<String, String> body) {
-        String prompt = body.getOrDefault("prompt", "");
+    public Map<String, String> generate(@RequestBody(required = false) Map<String, String> body) {
+        Map<String, String> b = body == null ? Map.of() : body;
+        String prompt = b.getOrDefault("prompt", "");
         return Map.of("result", service.generate(prompt));
     }
 
     @PostMapping("/summarize")
-    public Map<String, String> summarize(@RequestBody Map<String, String> body) {
-        String text = body.getOrDefault("text", "");
+    public Map<String, String> summarize(@RequestBody(required = false) Map<String, String> body) {
+        Map<String, String> b = body == null ? Map.of() : body;
+        String text = b.getOrDefault("text", "");
         return Map.of("result", service.summarize(text));
     }
 
     @PostMapping("/questions")
-    public Map<String, String> questions(@RequestBody Map<String, String> body) {
-        String text = body.getOrDefault("text", "");
+    public Map<String, String> questions(@RequestBody(required = false) Map<String, String> body) {
+        Map<String, String> b = body == null ? Map.of() : body;
+        String text = b.getOrDefault("text", "");
         return Map.of("result", service.generateQuestions(text));
+    }
+
+    @PostMapping("/ask")
+    public Map<String, String> ask(@RequestBody(required = false) Map<String, Object> body) {
+        Map<String, Object> b = body == null ? Map.of() : body;
+        String question = b.get("question") == null ? String.valueOf(b.getOrDefault("prompt", "")) : String.valueOf(b.get("question"));
+        String context = b.get("context") == null ? "" : String.valueOf(b.get("context"));
+        String answer = service.ask(question, context);
+        return Map.of("result", answer, "answer", answer);
     }
 }

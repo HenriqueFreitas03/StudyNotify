@@ -59,10 +59,22 @@ public class LlmService {
     }
 
     public String summarize(String text) {
-        return generate("Resuma em português, de forma didática e concisa, o texto abaixo:\n\n" + text);
+        return generate("Resuma em portugues, de forma didatica e concisa, o texto abaixo:\n\n" + text);
     }
 
     public String generateQuestions(String text) {
-        return generate("Gere 5 questões de múltipla escolha (com alternativas A-D, resposta correta e explicação curta) em português sobre o texto abaixo:\n\n" + text);
+        return generate("Gere 5 questoes de multipla escolha (com alternativas A-D, resposta correta e explicacao curta) em portugues sobre o texto abaixo:\n\n" + text);
+    }
+
+    public String ask(String question, String context) {
+        if (!enabled) {
+            return "LLM desativado. Ative studynotify.llm.enabled=true e rode Ollama/LM Studio.";
+        }
+        String q = question == null ? "" : question.trim();
+        String ctx = context == null ? "" : context.trim();
+        String prompt = "Voce e um assistente de estudos. Responda duvidas especificas com base apenas no contexto local fornecido. " +
+                "Se o contexto for insuficiente, diga isso claramente. Responda em portugues, de forma didatica e concisa.\n\n" +
+                "Contexto local:\n" + ctx + "\n\nPergunta:\n" + q;
+        return generate(prompt);
     }
 }

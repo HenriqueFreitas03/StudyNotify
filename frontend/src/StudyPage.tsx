@@ -64,6 +64,7 @@ export default function StudyPage() {
 
   // llm
   const [llmText, setLlmText] = useState('');
+  const [llmQuestion, setLlmQuestion] = useState('');
   const [llmResult, setLlmResult] = useState('');
   const [llmLoading, setLlmLoading] = useState(false);
 
@@ -220,7 +221,7 @@ export default function StudyPage() {
   async function summarizeDoc(text: string) {
     setLlmLoading(true);
     try {
-      const r = await api<{ result: string }>('/api/llm/summarize', { method: 'POST', body: JSON.stringify({ text }) });
+      const r = await api<{ result: string }>('/api/llm/ask', { method: 'POST', body: JSON.stringify({ question: 'Resuma o texto fornecido de forma didatica.', context: text }) });
       setLlmResult(r.result);
     } catch { setLlmResult('Erro ao resumir.'); } finally { setLlmLoading(false); }
   }
@@ -400,10 +401,10 @@ export default function StudyPage() {
 
       <div className="card">
         <h2>Assistente LLM Local</h2>
-        <textarea value={llmText} onChange={(e) => setLlmText(e.target.value)} placeholder="Cole texto para resumir/gerar questoes..." rows={6} style={{ width: '100%' }} />
+        <textarea value={llmText} onChange={(e) => setLlmText(e.target.value)} placeholder="Cole texto/contexto para duvidas especificas..." rows={6} style={{ width: '100%' }} />
         <div className="add-row" style={{ marginTop: '.5rem' }}>
-          <button disabled={llmLoading} onClick={async () => { setLlmLoading(true); try { const r = await api<{ result: string }>('/api/llm/summarize', { method: 'POST', body: JSON.stringify({ text: llmText }) }); setLlmResult(r.result); } catch { setLlmResult('Erro ao resumir.'); } finally { setLlmLoading(false); } }}>Resumir</button>
-          <button disabled={llmLoading} onClick={async () => { setLlmLoading(true); try { const r = await api<{ result: string }>('/api/llm/questions', { method: 'POST', body: JSON.stringify({ text: llmText }) }); setLlmResult(r.result); } catch { setLlmResult('Erro ao gerar questoes.'); } finally { setLlmLoading(false); } }}>Gerar questoes</button>
+          <input value={llmQuestion} onChange={(e) => setLlmQuestion(e.target.value)} placeholder="Sua pergunta..." style={{ flex: 1 }} />
+          <button disabled={llmLoading} onClick={async () => { setLlmLoading(true); try { const r = await api<{ result: string }>('/api/llm/ask', { method: 'POST', body: JSON.stringify({ question: llmQuestion || 'Explique o contexto.', context: llmText }) }); setLlmResult(r.result); } catch { setLlmResult('Erro ao perguntar.'); } finally { setLlmLoading(false); } }}>Perguntar</button>
         </div>
         {llmLoading && <p className="status">Processando...</p>}
         {llmResult && <pre style={{ whiteSpace: 'pre-wrap' }}>{llmResult}</pre>}

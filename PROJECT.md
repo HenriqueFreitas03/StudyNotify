@@ -182,6 +182,9 @@ Queued emails are persisted in H2 and processed every 5s by `EmailQueueScheduler
 - [x] Auto-criacao de topico (QuestionDraft, TopicBootstrapService, /api/topics/{id}/bootstrap, /api/question-drafts, approve/reject)
 - [x] Roadmap por horas (RoadmapItem, /api/roadmap/*, progresso por area BACKEND/FRONTEND)
 - [x] Ingestao de sites/GitHub (RSS ou scraping) via /api/ingestion/site e seed de fontes importantes
+- [x] Fase 4: StudyMethod runner (StudyMethod, StudyMethodStep, StudyRun) + endpoints /api/study-methods e /api/study-runs
+- [x] Fase 5: LLM restrito a duvidas especificas (POST /api/llm/ask com contexto local)
+- [x] Roadmap de estudos com topicos (8 areas) + seed /api/roadmap/seed-study e fontes RSS /api/feeds/seed-study
 
 ## Adaptations (roadmap → projeto atual)
 The original roadmap assumed a frontend-only app with `localStorage`. This project instead uses a **Spring Boot backend with JPA/H2**, a **Thymeleaf + vanilla JS frontend**, and **single-user mode (Henrique)**. Therefore:
@@ -247,32 +250,6 @@ Objetivo: aumentar a produtividade com técnicas comprovadas de foco.
 - Para desativar o envio automático de e-mail, basta `studynotify.email.enabled=false`.
 - A senha do remetente é uma **App Password**, nunca a senha normal do Gmail. Se vazar, revogue-a no painel do Google e gere outra.
 - Persistência: H2 in-memory por padrão; para dados locais persistentes, use `jdbc:h2:file:./data/studynotify`.
----
-
-## Plano de Evolu��o (proposto)
-
-### Fase 1 � Ingest�o RSS + conte�do por t�pico
-- Entidades: FeedSource, FeedItem; repos, RssIngestionService (Jsoup XML), FeedController.
-- Cria FeedItems e Summaries por t�pico; dedup por link; fetch manual.
-- UI: se��o Feeds.
-
-### Fase 2 � Auto-cria��o de t�pico (busca + cria quest�es/textos)
-- Entidade QuestionDraft; TopicBootstrapService; aprova��o manual promove para Question.
-- Endpoints: POST /api/topics/{id}/bootstrap, /api/question-drafts, approve.
-
-### Fase 3 � Roadmap por horas (backend/frontend)
-- Entidades Roadmap, RoadmapItem; RoadmapService/Controller; seed com horas.
-- Progresso por �rea (BACKEND/FRONTEND).
-
-### Fase 4 � M�todos de estudo sequenciais (StudyMethod runner)
-- Entidades StudyMethod, StudyMethodStep, StudyRun; runner consome quest�es/textos em sequ�ncia.
-- Reaproveita Pomodoro como etapa FOCUS.
-
-### Fase 5 � LLM restrito a d�vidas espec�ficas
-- Apenas POST /api/llm/ask (contexto local); remover gera��o massiva da ingest�o/UI.
-
-### Testes
-- Controllers novos no padr�o existente; services com Mockito; frontend build.
 
 ---
 
@@ -291,12 +268,14 @@ Objetivo: aumentar a produtividade com técnicas comprovadas de foco.
 - Entidades Roadmap, RoadmapItem; RoadmapService/Controller; seed com horas.
 - Progresso por area (BACKEND/FRONTEND).
 
-### Fase 4 - Metodos de estudo sequenciais (StudyMethod runner)
+### Fase 4 - Metodos de estudo sequenciais (StudyMethod runner) [x]
 - Entidades StudyMethod, StudyMethodStep, StudyRun; runner consome questoes/textos em sequencia.
 - Reaproveita Pomodoro como etapa FOCUS.
+- Endpoints: /api/study-methods, /api/study-methods/{id}/steps, /api/study-runs, /api/study-runs/{id}/advance.
 
-### Fase 5 - LLM restrito a duvidas especificas
+### Fase 5 - LLM restrito a duvidas especificas [x]
 - Apenas POST /api/llm/ask (contexto local); remover geracao massiva da ingestao/UI.
+- Endpoint: POST /api/llm/ask { question, context }.
 
 ### Testes
 - Controllers novos no padrao existente; services com Mockito; frontend build.
