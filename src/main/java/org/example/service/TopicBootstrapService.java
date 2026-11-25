@@ -97,21 +97,9 @@ public class TopicBootstrapService {
                 String title = "Conteudo: " + topic.getName();
                 String t = "Explique: " + title;
                 if (!existingTexts.contains(t)) {
-                    boolean summaryExists = summaryRepository.findByTopicId(topicId).stream()
-                            .anyMatch(s -> s.getTitle() != null && s.getTitle().equalsIgnoreCase(title));
-                    Summary s;
-                    if (summaryExists) {
-                        s = summaryRepository.findByTopicId(topicId).stream()
-                                .filter(ss -> ss.getTitle() != null && ss.getTitle().equalsIgnoreCase(title))
-                                .findFirst().orElse(null);
-                    } else {
-                        s = summaryService.create(title, text, topicId);
-                    }
-                    if (s != null) {
                         created.add(makeDraftFromSummary(s));
                         existingTexts.add(t);
                     }
-                }
             } catch (Exception ignored) {
             }
         }
@@ -136,7 +124,6 @@ public class TopicBootstrapService {
     private QuestionDraft makeDraftFromSummary(Summary s) {
         String content = s.getContent() == null ? "" : s.getContent();
         return draftService.create(
-                "Explique: " + (s.getTitle() == null ? "Conteudo" : s.getTitle()),
                 List.of("Alternativa A", "Alternativa B", "Alternativa C", "Alternativa D"),
                 0,
                 content.length() > 2000 ? content.substring(0, 2000) : content,

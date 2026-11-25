@@ -36,7 +36,6 @@ public class RoadmapService {
             create("FRONTEND", "UI/UX e acessibilidade", 20, null);
             create("FRONTEND", "Build e deploy", 10, null);
         }
-        seedStudyRoadmap();
     }
 
     public List<RoadmapItem> findAll(String area) {
@@ -80,35 +79,6 @@ public class RoadmapService {
     @Transactional
     public void delete(Long id) {
         repository.deleteById(id);
-    }
-
-    @Transactional
-    public void seedStudyRoadmap() {
-        String[][] items = new String[][] {
-            {"Fundamentos de computação, redes e internet", "40"},
-            {"Linguagem de programação e estrutura de código", "60"},
-            {"Bancos de dados e armazenamento", "40"},
-            {"Construção de APIs e comunicação entre serviços", "40"},
-            {"Autenticação, autorização e segurança", "30"},
-            {"Testes automatizados", "30"},
-            {"Arquitetura de software e sistemas distribuídos", "40"},
-            {"DevOps, nuvem e observabilidade", "40"}
-        };
-        java.util.List<RoadmapItem> existingItems = repository.findAll();
-        java.util.Set<String> existingTitles = (existingItems == null ? java.util.Set.of() : existingItems.stream()
-                .map(RoadmapItem::getTitle).collect(java.util.stream.Collectors.toSet()));
-        for (String[] it : items) {
-            if (existingTitles.contains(it[0])) continue;
-            java.util.List<org.example.entity.Topic> topics = topicService.findAll();
-            org.example.entity.Topic topic = (topics == null ? java.util.List.<org.example.entity.Topic>of() : topics).stream()
-                    .filter(t -> t.getName().equalsIgnoreCase(it[0]))
-                    .findFirst().orElse(null);
-            if (topic == null) {
-                topic = topicService.create(it[0], it[0], "#64748b");
-            }
-            create("BACKEND", it[0], Double.parseDouble(it[1]), topic.getId());
-            existingTitles.add(it[0]);
-        }
     }
 
     public Map<String, Object> progress() {
