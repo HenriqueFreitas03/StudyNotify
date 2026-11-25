@@ -51,7 +51,7 @@ public class TopicBootstrapService {
 
         // from existing summaries
         for (Summary s : summaryRepository.findByTopicId(topicId)) {
-            String t = "Explique: " + s.getTitle();
+            String t = "Explique: " + (s.getTitle() == null ? "Resumo" : s.getTitle());
             if (existingTexts.contains(t)) continue;
             created.add(makeDraftFromSummary(s));
             existingTexts.add(t);
@@ -94,24 +94,21 @@ public class TopicBootstrapService {
         if (url != null && !url.isBlank()) {
             try {
                 String text = articleExtractor.extract(url.trim());
+                if (text == null) text = "";
                 String title = "Conteudo: " + topic.getName();
                 String t = "Explique: " + title;
                 if (!existingTexts.contains(t)) {
-                    boolean summaryExists = summaryRepository.findByTopicId(topicId).stream()
-                            .anyMatch(s -> s.getTitle() != null && s.getTitle().equalsIgnoreCase(title));
-                    Summary s;
-                    if (summaryExists) {
-                        s = summaryRepository.findByTopicId(topicId).stream()
-                                .filter(ss -> ss.getTitle() != null && ss.getTitle().equalsIgnoreCase(title))
-                                .findFirst().orElse(null);
-                    } else {
-                        s = summaryService.create(title, text, topicId);
-                    }
-                    if (s != null) {
-                        created.add(makeDraftFromSummary(s));
+                        String content = text.length() > 2000 ? text.substring(0, 2000) : text;
+                        created.add(draftService.create(
+                                t,
+                                List.of("Alternativa A", "Alternativa B", "Alternativa C", "Alternativa D"),
+                                0,
+                                content,
+                                "Article",
+                                topicId,
+                                "DRAFT"));
                         existingTexts.add(t);
                     }
-                }
             } catch (Exception ignored) {
             }
         }
@@ -134,9 +131,10 @@ public class TopicBootstrapService {
     }
 
     private QuestionDraft makeDraftFromSummary(Summary s) {
+        String title = s.getTitle() == null ? "Resumo" : s.getTitle();
         String content = s.getContent() == null ? "" : s.getContent();
         return draftService.create(
-                "Explique: " + (s.getTitle() == null ? "Conteudo" : s.getTitle()),
+                "Explique: " + title,
                 List.of("Alternativa A", "Alternativa B", "Alternativa C", "Alternativa D"),
                 0,
                 content.length() > 2000 ? content.substring(0, 2000) : content,

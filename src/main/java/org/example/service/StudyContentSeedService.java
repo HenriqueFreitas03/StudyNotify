@@ -94,6 +94,20 @@ public class StudyContentSeedService {
         Q(t, "Para que serve o TLS?", List.of("Compactar dados", "Cifrar e autenticar comunicacao", "Acelerar DNS", "Balancear carga"), 1, "TLS cifra e autentica a comunicacao em transito.", "Seguranca");
         Q(t, "Qual comando lista processos no Linux?", List.of("ls", "ps", "cd", "grep"), 1, "ps (ou top/htop) lista processos.", "SO");
         Q(t, "O que e um certificado X.509?", List.of("Chave privada", "Documento que vincula chave publica a uma identidade", "Token JWT", "Hash de senha"), 1, "Certificado vincula chave publica a uma identidade, assinado por CA.", "Seguranca");
+        S(t, "HTTP e Web (MDN Web Docs)", "HTTP e protocolo de aplicacao para transferencia de documentos (HTML). Requisicao: metodo (GET/POST/PUT/DELETE/PATCH), URI, headers, body. Resposta: status code, headers, body. Metodos idempotentes (GET, PUT, DELETE). Headers comuns: Content-Type, Authorization, Cache-Control. Status: 2xx sucesso, 3xx redirecionamento, 4xx erro cliente, 5xx erro servidor. HTTPS adiciona TLS. Consulte MDN Web Docs para detalhes de metodos, headers e status.");
+        F(t, "Quais sao os metodos HTTP mais comuns?", "GET, POST, PUT, PATCH, DELETE.");
+        F(t, "O que indica status 404?", "Recurso nao encontrado no servidor.");
+        Q(t, "Qual metodo HTTP e tipicamente usado para criar um recurso?", List.of("GET", "POST", "PUT", "DELETE"), 1, "POST cria recurso; PUT substitui.", "HTTP");
+        S(t, "DNS e redes (Cloudflare Learning)", "DNS traduz nomes de dominio (example.com) para IPs. Processo: resolver recursivo consulta root, TLD e servidor autoritativo. Registros: A (IPv4), AAAA (IPv6), CNAME (alias), MX (email), TXT. TTL controla cache. Tráfego: pacotes IP roteados por BGP; TCP garante entrega. HTTPS/TLS protege em transito. Veja Cloudflare Learning para guias de DNS e redes.");
+        F(t, "O que e TTL no DNS?", "Tempo de vida do registro em cache antes de nova consulta.");
+        Q(t, "Qual registro DNS mapeia nome para IPv4?", List.of("AAAA", "CNAME", "A", "MX"), 2, "Registro A mapeia para IPv4.", "DNS");
+        S(t, "Git e controle de versao (Pro Git)", "Git e sistema de controle de versao distribuido. Conceitos: working tree, staging area (index), repository. Comandos: git init, clone, add, commit, status, log, diff. Branches: git branch, checkout/switch, merge, rebase. Remotos: fetch, pull, push. Resolucao de conflitos. Boas praticas: commits pequenos, mensagens claras, branches por feature. Consulte Pro Git (git-scm.com/book).");
+        F(t, "O que e rebase?", "Reaplica commits de uma branch sobre outra, reescrevendo historico.");
+        F(t, "Diferenca merge vs rebase?", "Merge cria commit de juncao; rebase reaplica commits linearmente.");
+        Q(t, "Qual comando integra mudancas de uma branch em outra criando merge commit?", List.of("git rebase", "git merge", "git fetch", "git pull"), 1, "git merge cria commit de merge.", "Git");
+        S(t, "Hospedagem de codigo (GitHub Docs)", "Fluxo colaborativo: fork/clone, branch, commit, push, Pull Request, code review, merge. Issues e projects para gestao. Protecao de branch, required reviews, CI checks. GitHub Actions para automacao. Consulte GitHub Docs para fluxos de PR e revisao.");
+        F(t, "O que e um Pull Request?", "Proposta de integracao de mudancas com revisao e discussao.");
+        Q(t, "Qual fluxo e recomendado para contribuir em projeto open source?", List.of("Commit direto em main", "Fork + branch + PR", "Push sem branch", "Email patch"), 1, "Fork, branch feature, PR.", "GitHub");
     }
 
     private void seedLinguagem(Topic t) {
@@ -108,6 +122,16 @@ public class StudyContentSeedService {
         Q(t, "Qual complexidade de busca em HashMap (caso medio)?", List.of("O(1)", "O(n)", "O(log n)", "O(n log n)"), 0, "HashMap oferece O(1) medio para get/put.", "Complexidade");
         Q(t, "O que e Clean Code?", List.of("Codigo sem comentarios", "Codigo legivel, simples e manutenivel", "Codigo minificado", "Codigo gerado"), 1, "Codigo facil de ler e manter.", "Clean Code");
         Q(t, "Thread-safety significa:", List.of("Codigo mais rapido", "Seguro para uso concorrente sem corrupcao", "Sem threads", "Apenas sincronizado"), 1, "Comportamento correto sob concorrencia.", "Concorrencia");
+        S(t, "Java Core e POO (Oracle Docs)", "Java e linguagem orientada a objetos. Conceitos: classes, objetos, heranca, polimorfismo, encapsulamento, abstracao. Interfaces e classes abstratas. Generics, colecoes (List/Set/Map), Streams API, lambdas, Optional. Excecoes checked/unchecked. Modulos (JPMS). Consulte a Documentacao Oficial do Java (Oracle) para especificacao da linguagem e APIs.");
+        F(t, "O que e polimorfismo?", "Capacidade de tratar objetos de tipos diferentes de forma uniforme via supertipo.");
+        F(t, "Streams API serve para?", "Processar colecoes de forma declarativa e funcional.");
+        Q(t, "Qual interface funcional representa funcao que recebe T e retorna R?", List.of("Consumer", "Supplier", "Function", "Predicate"), 2, "Function<T,R>.", "Java");
+        S(t, "Concorrencia e Virtual Threads (Dev.java)", "JVM gerencia memoria (heap, stack, metaspace). Threads tradicionais (platform threads) mapeiam para threads do SO. Virtual threads (Java 21) sao leves, gerenciadas pela JVM, ideais para tarefas bloqueantes (I/O). ExecutorService, CompletableFuture, sincronizacao. Cuidado com pinning (synchronized). Consulte guias do Dev.java.");
+        F(t, "O que e uma virtual thread?", "Thread leve gerenciada pela JVM para alta concorrencia.");
+        Q(t, "Virtual threads sao mais indicadas para:", List.of("CPU-bound pesado", "Muitas tarefas bloqueantes de I/O", "Renderizacao 3D", "Criptografia"), 1, "I/O bloqueante em escala.", "Concorrencia");
+        S(t, "Gerenciadores de dependencias (Maven/Gradle)", "Maven: pom.xml, ciclo de vida (compile, test, package), plugins, repositorios. Gradle: build.gradle (Groovy/Kotlin DSL), tasks, incremental builds. Ambos gerenciam dependencias transitivas. Estruture projetos em modulos. Consulte Apache Maven e Gradle docs.");
+        F(t, "O que e um starter no Spring Boot?", "Dependencia agregadora que traz auto-configuracao.");
+        Q(t, "Qual arquivo define dependencias no Maven?", List.of("build.gradle", "pom.xml", "settings.gradle", "package.json"), 1, "pom.xml.", "Build");
     }
 
     private void seedBanco(Topic t) {
@@ -122,6 +146,17 @@ public class StudyContentSeedService {
         Q(t, "Indice composto (a,b) ajuda query por b sozinho?", List.of("Sim sempre", "Nao, precisa prefixo a", "Apenas com OR", "Apenas em NoSQL"), 1, "Usa prefixo mais a esquerda; query so por b nao usa.", "Indices");
         Q(t, "O que e uma migration?", List.of("Backup", "Script versionado de mudanca de schema", "Cache", "Log"), 1, "Migration versiona alteracoes de schema.", "Modelagem");
         Q(t, "Redis e tipicamente usado como:", List.of("Banco relacional", "Cache/armazenamento em memoria", "Fila de email", "Servidor web"), 1, "Redis e in-memory data store/cache.", "Cache");
+        S(t, "Bancos relacionais e SQL (PostgreSQL Docs)", "Modelagem: entidades, relacionamentos 1:N, N:N, chaves primarias/estrangeiras. Normalizacao (1NF-3NF). Indices B-tree/hash para acelerar consultas. Transacoes ACID e niveis de isolamento. SQL avancado: JOINs, agregacoes, window functions, CTEs. Consulte a documentacao do PostgreSQL.");
+        F(t, "O que e uma window function?", "Calcula valor sobre conjunto de linhas relacionadas sem agrupar tudo.");
+        Q(t, "Qual nivel de isolamento evita phantom reads?", List.of("READ COMMITTED", "REPEATABLE READ", "SERIALIZABLE", "READ UNCOMMITTED"), 2, "SERIALIZABLE impede phantom reads.", "Transacoes");
+        S(t, "Acesso a dados e ORM (Spring Data JPA/Hibernate)", "Entidades JPA com @Entity, @Id, @GeneratedValue. Relacionamentos @OneToMany/@ManyToOne/@ManyToMany. Repositorios Spring Data (JpaRepository, query methods). Hibernate gerencia persistencia, lazy loading, cache de primeiro nivel. Migrations com Flyway/Liquibase. Consulte Spring Data JPA e Hibernate ORM.");
+        F(t, "O que e lazy loading?", "Carrega associacoes apenas quando acessadas.");
+        Q(t, "Qual anotacao marca entidade JPA?", List.of("@Service", "@Entity", "@Repository", "@Component"), 1, "@Entity.", "JPA");
+        S(t, "Bancos NoSQL (MongoDB Manual)", "MongoDB armazena documentos BSON flexiveis. Modelagem por agregacao/embedding vs referencing. Indices, sharding, replicacao. Consultas com aggregation pipeline. Use para dados nao estruturados/semiestruturados. Consulte MongoDB Manual.");
+        F(t, "Quando preferir embedding em MongoDB?", "Quando dados sao lidos juntos e atualizados juntos.");
+        Q(t, "MongoDB e classificado como:", List.of("Relacional", "Document store", "Grafo", "Chave-valor puro"), 1, "Document store.", "NoSQL");
+        S(t, "Cache em memoria (Redis Docs)", "Redis e data store in-memory com estruturas (strings, hashes, lists, sets, sorted sets). Use para cache de consultas frequentes, sessoes, rate limiting, filas leves. TTL para expiracao. Persistencia opcional (RDB/AOF). Consulte Redis Docs.");
+        F(t, "O que e TTL no Redis?", "Tempo de expiracao de uma chave.");
     }
 
     private void seedApis(Topic t) {
@@ -136,6 +171,12 @@ public class StudyContentSeedService {
         Q(t, "OpenAPI serve para:", List.of("Compilar codigo", "Documentar e contratar API", "Criptografar", "Balancear carga"), 1, "Documentacao/contrato de API.", "OpenAPI");
         Q(t, "Quando usar fila (message broker)?", List.of("Sempre", "Para desacoplar e processar assincrono", "Apenas logs", "Nunca"), 1, "Desacoplamento e processamento assincrono.", "Mensageria");
         Q(t, "WebSocket e adequado para:", List.of("CRUD simples", "Comunicacao em tempo real bidirecional", "Arquivos estaticos", "DNS"), 1, "Tempo real bidirecional.", "Realtime");
+        S(t, "APIs RESTful e documentacao (OpenAPI/Swagger)", "Padronize recursos, rotas, verbos HTTP, DTOs, validacoes (Bean Validation) e tratamento de erros. Gere contrato interativo com OpenAPI/Swagger (springdoc-openapi). Versionamento de API. Paginacao e filtros. Consulte especificacao OpenAPI e Swagger.");
+        F(t, "O que e OpenAPI?", "Especificacao para descrever APIs REST de forma padronizada.");
+        Q(t, "Qual anotacao Spring valida campos de DTO?", List.of("@Valid", "@Autowired", "@RequestMapping", "@Entity"), 0, "@Valid dispara Bean Validation.", "Validacao");
+        S(t, "Comunicacao assincrona (Kafka/RabbitMQ)", "Desacople servicos publicando eventos em topicos/filas. Kafka: log distribuido, alto throughput, particionamento, consumer groups. RabbitMQ: broker AMQP com exchanges/queues. Garanta idempotencia, ordering quando necessario, retry e DLQ. Consulte docs do Apache Kafka e RabbitMQ.");
+        F(t, "O que e um consumer group no Kafka?", "Conjunto de consumidores que compartilham particoes de um topico.");
+        Q(t, "Qual padrao evita processar evento duplicado com efeito duplo?", List.of("Retry infinito", "Idempotencia no consumidor", "Logs", "Cache"), 1, "Consumidor idempotente.", "Mensageria");
     }
 
     private void seedSeguranca(Topic t) {
@@ -150,6 +191,15 @@ public class StudyContentSeedService {
         Q(t, "Qual vulnerabilidade permite injecao de scripts no browser?", List.of("SQL Injection", "XSS", "CSRF", "SSRF"), 1, "Cross-Site Scripting.", "OWASP");
         Q(t, "Rate limiting protege contra:", List.of("SQL injection", "Abuso/brute force/DoS", "XSS", "CSRF"), 1, "Limita requisicoes para evitar abuso.", "Seguranca");
         Q(t, "Onde NAO guardar secrets?", List.of("Vault/secret manager", "Variaveis de ambiente", "Codigo-fonte", "K8s secrets"), 2, "Nunca em codigo-fonte.", "Secrets");
+        S(t, "Controle de acesso (Spring Security)", "Spring Security fornece autenticacao e autorizacao. Configure SecurityFilterChain, UserDetailsService, PasswordEncoder (bcrypt). Proteja endpoints por roles/authorities. CSRF, CORS, headers de seguranca. OAuth2/OIDC client/resource server. Consulte Spring Security docs.");
+        F(t, "O que e PasswordEncoder?", "Componente que hash/verifica senhas de forma segura.");
+        Q(t, "Qual encoder e recomendado para senhas?", List.of("MD5", "SHA-1", "bcrypt", "Base64"), 2, "bcrypt (ou argon2).", "Seguranca");
+        S(t, "Tokens e padroes (JWT.io / OAuth 2.0)", "JWT: header.payload.signature, claims, expiracao, validacao de assinatura. OAuth 2.0: fluxos (authorization code, client credentials), tokens de acesso/refresh, scopes. OIDC adiciona ID token. Consulte JWT.io e RFC 6749.");
+        F(t, "O que e um refresh token?", "Token de longa duracao usado para obter novo access token.");
+        Q(t, "Qual fluxo OAuth2 e recomendado para apps web com backend?", List.of("Implicit", "Resource Owner Password", "Authorization Code + PKCE", "Client Credentials"), 2, "Authorization Code + PKCE.", "OAuth2");
+        S(t, "Boas praticas de seguranca (OWASP Top Ten)", "OWASP Top 10: injection, broken auth, sensitive data exposure, XXE, broken access control, misconfig, XSS, insecure deserialization, components with known vulns, insufficient logging. Mitigue com validacao, prepared statements, CSP, least privilege, updates. Consulte OWASP Top Ten.");
+        F(t, "O que e XSS?", "Injecao de scripts maliciosos em paginas web.");
+        Q(t, "Qual pratica mitiga SQL injection?", List.of("Concatenar strings", "Prepared statements/ORM", "Desabilitar logs", "Usar MD5"), 1, "Queries parametrizadas.", "OWASP");
     }
 
     private void seedTestes(Topic t) {
@@ -164,6 +214,12 @@ public class StudyContentSeedService {
         Q(t, "BDD foca em:", List.of("Performance", "Comportamento em linguagem de negocio", "Seguranca", "UI apenas"), 1, "Cenarios de negocio.", "BDD");
         Q(t, "Teste E2E valida:", List.of("Funcao isolada", "Fluxo completo do usuario", "Query SQL", "Compilacao"), 1, "Fluxo ponta a ponta.", "E2E");
         Q(t, "Flaky test e:", List.of("Teste deterministico", "Teste que falha intermitentemente", "Teste rapido", "Teste lento"), 1, "Falha nao deterministica.", "Qualidade");
+        S(t, "Testes unitarios (JUnit 5 e Mockito)", "JUnit 5: @Test, @BeforeEach, @ParameterizedTest, assertions. Mockito: @Mock, @InjectMocks, when/then, verify. Teste logica isolada com dependencias mockadas. Evite testar implementacao; teste comportamento. Consulte JUnit 5 User Guide e Mockito docs.");
+        F(t, "O que e @ParameterizedTest?", "Executa mesmo teste com multiplos conjuntos de dados.");
+        Q(t, "Qual ferramenta cria mocks em Java?", List.of("JUnit", "Mockito", "Maven", "Docker"), 1, "Mockito.", "Testes");
+        S(t, "Testes de integracao (Testcontainers)", "Testcontainers sobe containers reais (PostgreSQL, Redis, Kafka) durante testes. Use @Container e @DynamicPropertySource. Valida integracao com DB/servicos reais. Mais lentos que unitarios, mas confiaveis. Consulte Testcontainers docs.");
+        F(t, "Por que usar Testcontainers?", "Testar contra servicos reais em containers efemeros.");
+        Q(t, "Testcontainers e mais adequado para:", List.of("Testes unitarios puros", "Testes de integracao com DB", "Compilacao", "Lint"), 1, "Integracao com DB/servicos.", "Testes");
     }
 
     private void seedArquiteturaDist(Topic t) {
@@ -178,6 +234,11 @@ public class StudyContentSeedService {
         Q(t, "Microservicos exigem:", List.of("Banco compartilhado", "Autonomia e observabilidade", "Codigo monolitico", "Deploy manual"), 1, "Autonomia + observabilidade.", "Microservicos");
         Q(t, "Idempotencia em consumidor de fila evita:", List.of("Duplicacao de efeito", "Latencia", "Logs", "Memoria"), 0, "Evita processar duplicado com efeito duplo.", "Resiliencia");
         Q(t, "Timeout serve para:", List.of("Aumentar throughput", "Evitar espera infinita", "Criptografar", "Cachear"), 1, "Limita tempo de espera.", "Resiliencia");
+        S(t, "Sistemas distribuidos e microsservicos (Microservices.io)", "Padroes: API gateway, service discovery, circuit breaker, saga, CQRS, event sourcing, database per service. Consistencia eventual, idempotencia, retries. Observabilidade (logs, metricas, tracing). Consulte Microservices.io e Martin Fowler.");
+        F(t, "O que e CQRS?", "Separa modelo de leitura e escrita para otimizar cada um.");
+        Q(t, "Qual padrao coordena transacao distribuida entre servicos?", List.of("2PC", "Saga", "Singleton", "Factory"), 1, "Saga.", "Microsservicos");
+        S(t, "Arquitetura limpa (Refactoring Guru)", "Separe dominio, aplicacao e infraestrutura. Dependencias apontam para o dominio. Use interfaces (ports) e adaptadores. Facilita testes e evolucao. Consulte Refactoring Guru e Clean Architecture.");
+        F(t, "O que e um port em arquitetura hexagonal?", "Interface que define contrato com o mundo externo.");
     }
 
     private void seedDevops(Topic t) {
@@ -192,6 +253,11 @@ public class StudyContentSeedService {
         Q(t, "Logs estruturados facilitam:", List.of("Compilacao", "Busca e correlacao", "Criptografia", "Deploy"), 1, "Busca/agregacao.", "Logs");
         Q(t, "IaC significa:", List.of("Infra as Code", "Internet as Cloud", "Integration as Code", "Image as Container"), 0, "Infraestrutura como codigo.", "Cloud");
         Q(t, "Horizontal scaling significa:", List.of("Aumentar CPU de uma maquina", "Adicionar mais instancias", "Compilar mais rapido", "Mais memoria"), 1, "Mais instancias.", "Escalabilidade");
+        S(t, "Containerizacao (Docker Docs)", "Docker empacota app e dependencias em imagem imutavel. Conceitos: Dockerfile, image, container, registry, volumes, networks. Compose para ambientes locais. Boas praticas: imagens pequenas, multi-stage build, .dockerignore. Consulte Docker Docs.");
+        F(t, "O que e multi-stage build?", "Usa multiplas etapas no Dockerfile para reduzir tamanho final.");
+        S(t, "CI/CD (GitHub Actions)", "Automatize build, testes e deploy com workflows YAML. Triggers (push, PR), jobs, steps, runners. Cache de dependencias. Secrets para credenciais. Deploy condicional. Consulte GitHub Actions docs.");
+        F(t, "O que e um workflow?", "Processo automatizado definido em YAML no repositorio.");
+        Q(t, "GitHub Actions roda em:", List.of("Apenas local", "Runners hospedados/proprios", "Browser", "JVM"), 1, "Runners.", "CI/CD");
     }
 
     private void seedJava(Topic t) {
@@ -220,6 +286,11 @@ public class StudyContentSeedService {
         Q(t, "Transactional em metodo de service garante:", List.of("Async", "Transacao de banco", "Cache", "Retry"), 1, "Transacao.", "JPA");
         Q(t, "Bean Validation usa anotacoes como:", List.of("@NotNull, @Size", "@Autowired", "@RequestMapping", "@Entity"), 0, "Bean Validation.", "Validacao");
         Q(t, "application.properties define:", List.of("Apenas beans", "Configuracao externa da app", "Codigo Java", "Testes"), 1, "Config externa.", "Config");
+        S(t, "Ecossistema Spring (Spring Boot Docs)", "Spring Boot simplifica criacao de apps com auto-configuracao, starters e embedded server. Injecao de dependencias via @Component/@Service/@Repository/@Controller. Configuracao por profiles. Actuator para health/metrics. Integracao com JPA, Security, Web. Consulte Spring Boot reference documentation.");
+        F(t, "O que e auto-configuracao?", "Configura beans automaticamente conforme dependencias presentes no classpath.");
+        Q(t, "Qual anotacao combina @Configuration e auto-config?", List.of("@SpringBootApplication", "@Service", "@Repository", "@Bean"), 0, "@SpringBootApplication.", "Spring");
+        S(t, "Frameworks web e APIs (Spring MVC)", "Spring MVC: controllers, request mapping, DTOs, validacao, exception handlers globais. Filtros e interceptors. Seguranca com Spring Security. Documentacao OpenAPI. Testes com MockMvc. Consulte Spring Framework docs.");
+        F(t, "O que e um DispatcherServlet?", "Front controller que roteia requisicoes HTTP para handlers.");
     }
 
     private void seedEstruturas(Topic t) {
@@ -248,6 +319,12 @@ public class StudyContentSeedService {
         Q(t, "Strategy pattern permite:", List.of("Criar objetos", "Trocar algoritmo em runtime", "Persistir", "Logar"), 1, "Trocar algoritmo.", "Patterns");
         Q(t, "Testabilidade melhora com:", List.of("Acoplamento alto", "Dependencias injetadas", "Classes gigantes", "Estado global"), 1, "Injecao de dependencias.", "Qualidade");
         Q(t, "Separacao de responsabilidades evita:", List.of("Modularidade", "God classes", "Testes", "Reuso"), 1, "Classes que fazem tudo.", "Design");
+        S(t, "Arquitetura e padroes (Refactoring Guru / Microservices.io)", "Principios SOLID: SRP, OCP, LSP, ISP, DIP. Padroes de projeto: Factory, Strategy, Observer, Builder, Adapter, Decorator. Microsservicos: bounded contexts, API gateway, service discovery, saga, CQRS, event sourcing. Consulte Refactoring Guru e Microservices.io.");
+        F(t, "O que e o principio OCP?", "Aberto para extensao, fechado para modificacao.");
+        Q(t, "Qual padrao permite trocar algoritmo em runtime?", List.of("Singleton", "Factory", "Strategy", "Builder"), 2, "Strategy.", "Patterns");
+        S(t, "Microsservicos e resiliencia", "Microsservicos exigem observabilidade, deploy independente, contratos versionados. Resiliencia: retry com backoff, circuit breaker, timeout, bulkhead, fallback. Comunicacao sincrona (REST/gRPC) vs assincrona (eventos). Consulte Microservices.io.");
+        F(t, "O que e um circuit breaker?", "Mecanismo que interrompe chamadas a servico instavel para evitar cascata.");
+        Q(t, "Qual padrao desacopla produtores e consumidores?", List.of("Singleton", "Observer/Event", "Factory", "Builder"), 1, "Eventos/mensageria.", "Arquitetura");
     }
 
     private void seedReading(Topic t) {

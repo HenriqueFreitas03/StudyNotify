@@ -48,6 +48,7 @@ export default function StudyPage() {
   const [documents, setDocuments] = useState<StudyDocument[]>([]);
   const [uploading, setUploading] = useState(false);
   const [docText, setDocText] = useState<string>('');
+  const [selectedDocTitle, setSelectedDocTitle] = useState<string>('');
 
   // notes
   const [notes, setNotes] = useState<StudyNote[]>([]);
@@ -170,7 +171,7 @@ export default function StudyPage() {
     } catch { /* ignore */ }
   }
   async function deleteSummary(id: number) {
-    try { await api(`/api/summaries/${id}`, { method: 'DELETE' }); if (summaryId === id) setSummaryId(null); await loadSummaries(); } catch { /* ignore */ }
+    try { await api(`/api/summaries/${id}`, { method: 'DELETE' }); if (summaryId === id) { setSummaryId(null); setDocText(''); setSelectedDocTitle(''); } await loadSummaries(); } catch { /* ignore */ }
   }
 
   async function createFlashcard() {
@@ -199,11 +200,13 @@ export default function StudyPage() {
   async function viewDocText(id: number) {
     try {
       const r = await api<{ text: string }>(`/api/documents/${id}/text`);
+      const d = documents.find((x) => x.id === id);
+      setSelectedDocTitle(d?.filename || '');
       setDocText(r.text);
-    } catch { setDocText(''); }
+    } catch { setDocText(''); setSelectedDocTitle(''); }
   }
   async function deleteDocument(id: number) {
-    try { await api(`/api/documents/${id}`, { method: 'DELETE' }); await loadDocuments(); setDocText(''); } catch { /* ignore */ }
+    try { await api(`/api/documents/${id}`, { method: 'DELETE' }); await loadDocuments(); setDocText(''); setSelectedDocTitle(''); } catch { /* ignore */ }
   }
 
   async function createNote() {
@@ -299,7 +302,7 @@ export default function StudyPage() {
             <ul style={{ listStyle: 'none', padding: 0, margin: 0, minWidth: 220 }}>
               {summaries.map((s) => (
                 <li key={s.id} style={{ margin: '.25rem 0', display: 'flex', gap: '.35rem' }}>
-                  <button onClick={() => setSummaryId(s.id)} style={{ textAlign: 'left', flex: 1 }}>{s.topic?.name || 'Geral'} — {s.title}</button>
+                  <button onClick={() => { setSummaryId(s.id); setTab('documents'); setDocText(s.content || ''); setSelectedDocTitle(s.title); }} style={{ textAlign: 'left', flex: 1 }}>{s.topic?.name || 'Geral'} — {s.title}</button>
                   <button className="del" onClick={() => deleteSummary(s.id)}>✕</button>
                 </li>
               ))}
@@ -354,6 +357,7 @@ export default function StudyPage() {
               </li>
             ))}
           </ul>
+          {selectedDocTitle && <h3>{selectedDocTitle}</h3>}
           {docText && <pre style={{ whiteSpace: 'pre-wrap', maxHeight: 300, overflow: 'auto' }}>{docText}</pre>}
         </div>
       )}

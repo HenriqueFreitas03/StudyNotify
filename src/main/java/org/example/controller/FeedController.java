@@ -69,18 +69,6 @@ public class FeedController {
         service.seedImportantSources();
         return Map.of("status", "ok");
     }
-
-    @PostMapping("/seed-study")
-    public Map<String, Object> seedStudy() {
-        service.seedStudySources();
-        return Map.of("status", "ok");
-    }
-
-    @PostMapping("/fetch-all")
-    public Map<String, Object> fetchAll() {
-        int created = service.fetchAll();
-        return Map.of("created", created);
-    }
     private static String str(Object obj) {
         return obj == null ? "" : String.valueOf(obj);
     }

@@ -185,6 +185,22 @@ Queued emails are persisted in H2 and processed every 5s by `EmailQueueScheduler
 - [x] Fase 4: StudyMethod runner (StudyMethod, StudyMethodStep, StudyRun) + endpoints /api/study-methods e /api/study-runs
 - [x] Fase 5: LLM restrito a duvidas especificas (POST /api/llm/ask com contexto local)
 - [x] Roadmap de estudos com topicos (8 areas) + seed /api/roadmap/seed-study e fontes RSS /api/feeds/seed-study
+- [x] Conteudo de estudo expandido com referencias a documentacao oficial (MDN, Cloudflare, Oracle, Dev.java, PostgreSQL, MongoDB, Redis, OpenAPI, Kafka/RabbitMQ, Spring Security, JWT/OAuth2, OWASP, JUnit/Mockito/Testcontainers, Docker, GitHub Actions, Refactoring Guru, Microservices.io)
+
+## Conteudo de estudo adicionado (bases oficiais)
+
+Conteudos (resumos, flashcards e questoes) foram expandidos com referencias a documentacao oficial, organizados por topico:
+
+- Fundamentos: HTTP/Web (MDN), DNS/Redes (Cloudflare), Git (Pro Git), GitHub (PRs/review).
+- Java e build: Java Core/POO (Oracle), Concorrencia/Virtual Threads (Dev.java), Maven/Gradle.
+- Banco de dados: PostgreSQL, Spring Data JPA/Hibernate, MongoDB, Redis.
+- APIs: Spring Boot/MVC, OpenAPI/Swagger, Kafka/RabbitMQ.
+- Seguranca: Spring Security, JWT/OAuth2, OWASP Top Ten.
+- Testes: JUnit 5, Mockito, Testcontainers.
+- DevOps: Docker, GitHub Actions.
+- Arquitetura: SOLID/Padroes (Refactoring Guru), Microsservicos (Microservices.io).
+
+Fontes RSS de estudo (seedStudySources): Baeldung, Dev.to (java), InfoQ, alem das fontes importantes (Oracle/Spring/GitHub).
 
 ## Adaptations (roadmap → projeto atual)
 The original roadmap assumed a frontend-only app with `localStorage`. This project instead uses a **Spring Boot backend with JPA/H2**, a **Thymeleaf + vanilla JS frontend**, and **single-user mode (Henrique)**. Therefore:

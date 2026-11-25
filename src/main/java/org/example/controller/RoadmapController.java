@@ -72,12 +72,6 @@ public class RoadmapController {
         return service.progress();
     }
 
-    @PostMapping("/seed-study")
-    public Map<String, Object> seedStudy() {
-        service.seedStudyRoadmap();
-        return Map.of("status", "ok");
-    }
-
     private static String str(Object obj) {
         return obj == null ? "" : String.valueOf(obj);
     }
