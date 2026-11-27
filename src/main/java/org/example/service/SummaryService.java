@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class SummaryService {
@@ -66,4 +67,31 @@ public class SummaryService {
 
     @Transactional
     public void delete(Long id) { repository.deleteById(id); }
+
+    @Transactional
+    public Summary upsertByUrl(String title, String content, Long topicId, String sourceUrl) {
+        Summary s = null;
+        String url = (sourceUrl == null) ? null : sourceUrl.trim();
+        if (url != null && !url.isBlank()) {
+            List<Summary> candidates = (topicId == null)
+                    ? repository.findBySourceUrl(url)
+                    : repository.findByTopicIdAndSourceUrl(topicId, url);
+            if (candidates == null || candidates.isEmpty()) {
+                candidates = repository.findBySourceUrl(url);
+            }
+            if (candidates != null && !candidates.isEmpty()) {
+                s = candidates.get(0);
+            }
+        }
+        if (s == null) {
+            s = new Summary();
+        }
+        if (title != null && !title.isBlank()) s.setTitle(title.trim());
+        if (content != null) s.setContent(content);
+        if (topicId != null) {
+            try { s.setTopic(topicService.findById(topicId)); } catch (Exception ignored) { }
+        }
+        if (url != null && !url.isBlank()) s.setSourceUrl(url);
+        return repository.save(s);
+    }
 }

@@ -1,5 +1,6 @@
 package org.example.controller;
 
+import org.example.service.ComprehensiveContentSeedService;
 import org.example.service.RssIngestionService;
 import org.example.service.StudyContentSeedService;
 import org.example.service.TopicBootstrapService;
@@ -17,15 +18,18 @@ import java.util.Map;
 public class ContentSeedController {
 
     private final StudyContentSeedService seedService;
+    private final ComprehensiveContentSeedService comprehensiveSeedService;
     private final RssIngestionService rssService;
     private final TopicBootstrapService bootstrapService;
     private final TopicService topicService;
 
     public ContentSeedController(StudyContentSeedService seedService,
-                                 RssIngestionService rssService,
-                                 TopicBootstrapService bootstrapService,
-                                 TopicService topicService) {
+                                  ComprehensiveContentSeedService comprehensiveSeedService,
+                                  RssIngestionService rssService,
+                                  TopicBootstrapService bootstrapService,
+                                  TopicService topicService) {
         this.seedService = seedService;
+        this.comprehensiveSeedService = comprehensiveSeedService;
         this.rssService = rssService;
         this.bootstrapService = bootstrapService;
         this.topicService = topicService;
@@ -40,6 +44,18 @@ public class ContentSeedController {
     @PostMapping("/seed/{topicId}")
     public Map<String, Object> seedTopic(@PathVariable("topicId") Long topicId) {
         seedService.seedTopic(topicService.findById(topicId));
+        return Map.of("status", "ok");
+    }
+
+    @PostMapping("/seed-comprehensive")
+    public Map<String, Object> seedComprehensive() {
+        comprehensiveSeedService.seedAll();
+        return Map.of("status", "ok");
+    }
+
+    @PostMapping("/seed-comprehensive/{topicId}")
+    public Map<String, Object> seedComprehensiveTopic(@PathVariable("topicId") Long topicId) {
+        comprehensiveSeedService.seedTopic(topicService.findById(topicId));
         return Map.of("status", "ok");
     }
 
