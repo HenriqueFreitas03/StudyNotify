@@ -7,4 +7,6 @@ import java.util.List;
 
 public interface SummaryRepository extends JpaRepository<Summary, Long> {
     List<Summary> findByTopicId(Long topicId);
+    List<Summary> findBySourceUrl(String sourceUrl);
+    List<Summary> findByTopicIdAndSourceUrl(Long topicId, String sourceUrl);
 }

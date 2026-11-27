@@ -295,3 +295,185 @@ Objetivo: aumentar a produtividade com técnicas comprovadas de foco.
 
 ### Testes
 - Controllers novos no padrao existente; services com Mockito; frontend build.
+
+# Bancos de dados e armazenamento
+
+## 1. Conceito e Problema Resolvido
+Bancos de dados e armazenamento resolvem o problema de persistir, consultar e proteger estado de negócio de forma durável, consistente e performática. Um backend sem persistência confiável perde dados em restart, não consegue coordenar múltiplos processos e não oferece auditoria. O tema abrange modelagem relacional, SQL, transações ACID, índices, NoSQL, cache e estratégias de armazenamento, que são o alicerce de qualquer API, worker ou microsserviço. Aplicado incorretamente, gera gargalos de I/O, deadlocks, inconsistências, custos de infraestrutura e incidentes de perda de dados. No ecossistema backend, a decisão de armazenamento afeta latência, escalabilidade, custo e evolução do domínio mais do que a escolha de framework.
+
+## 2. Funcionamento Interno
+Em um SGBD relacional como PostgreSQL, dados são organizados em tabelas (heap files) compostas por páginas de tamanho fixo (tipicamente 8 KB). Cada linha (tuple) possui cabeçalho com metadados de visibilidade (MVCC), permitindo que leituras e escritas ocorram sem bloqueio mútuo excessivo. Transações seguem ACID: Atomicidade (tudo ou nada), Consistência (restrições e triggers), Isolamento (níveis de isolamento) e Durabilidade (WAL — Write-Ahead Logging). O WAL grava alterações em log sequencial antes de aplicar nas páginas de dados, garantindo recuperação após crash e replicação.
+
+Índices são estruturas auxiliares, geralmente B-tree, que mapeiam valores de colunas para localizações físicas (TID). A B-tree mantém dados ordenados, permitindo busca, ordenação e range scan em O(log n) no caso médio. Índices compostos seguem a regra do prefixo mais à esquerda: um índice em (a, b) acelera filtros por a ou (a, b), mas não por b isolado. Hash indexes servem para igualdade; GiST/GIN para texto, JSONB e arrays.
+
+O otimizador de consultas (planner) usa estatísticas (pg_statistic) para escolher entre Seq Scan, Index Scan, Bitmap Index Scan, Hash Join, Merge Join e Nested Loop. EXPLAIN (ANALYZE, BUFFERS) revela custo estimado, linhas reais e buffers de I/O. MVCC mantém múltiplas versões de uma linha; VACUUM remove versões mortas (dead tuples) e atualiza o mapa de visibilidade, evitando bloat e transaction ID wraparound. Locks (row-level, table-level, advisory) coordenam concorrência; deadlock detector aborta uma transação vítima após timeout.
+
+NoSQL (MongoDB, Redis) troca garantias transacionais fortes por flexibilidade/escala: documentos BSON, sharding por chave, replicação com consistência eventual. Cache em memória (Redis) usa estruturas (strings, hashes, sorted sets) com TTL, reduzindo carga no banco primário. A camada de aplicação (JPA/Hibernate) mapeia entidades para tabelas, gerencia lazy loading e cache de primeiro nível (Session), mas pode gerar N+1 e lock de longa duração se mal usado.
+
+## 3. Implementação e Exemplo Prático
+Cenário: API de pedidos com clientes, pedidos e itens. Precisamos listar pedidos de um cliente com seus itens, garantindo consistência e performance.
+
+DDL (PostgreSQL):
+```sql
+CREATE TABLE customers (
+    id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(120) NOT NULL,
+    email VARCHAR(160) NOT NULL UNIQUE
+);
+
+CREATE TABLE orders (
+    id BIGSERIAL PRIMARY KEY,
+    customer_id BIGINT NOT NULL REFERENCES customers(id),
+    status VARCHAR(20) NOT NULL,
+    total NUMERIC(12,2) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE order_items (
+    id BIGSERIAL PRIMARY KEY,
+    order_id BIGINT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    sku VARCHAR(60) NOT NULL,
+    quantity INT NOT NULL CHECK (quantity > 0),
+    unit_price NUMERIC(12,2) NOT NULL
+);
+
+-- Índice para consultas por cliente e status
+CREATE INDEX idx_orders_customer_status ON orders(customer_id, status);
+-- Índice para itens por pedido
+CREATE INDEX idx_order_items_order_id ON order_items(order_id);
+```
+
+Entidade JPA:
+```java
+@Entity
+@Table(name = "orders")
+public class Order {
+    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "customer_id", nullable = false)
+    private Customer customer;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private OrderStatus status;
+
+    @Column(nullable = false, precision = 12, scale = 2)
+    private BigDecimal total;
+
+    @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<OrderItem> items = new ArrayList<>();
+
+    // getters/setters
+}
+```
+
+Repository com fetch join para evitar N+1:
+```java
+public interface OrderRepository extends JpaRepository<Order, Long> {
+    @Query("""
+        SELECT DISTINCT o FROM Order o
+        LEFT JOIN FETCH o.items
+        WHERE o.customer.id = :customerId
+          AND o.status = :status
+        ORDER BY o.createdAt DESC
+        """)
+    List<Order> findWithItemsByCustomerAndStatus(Long customerId, OrderStatus status);
+}
+```
+
+Service transacional:
+```java
+@Service
+public class OrderService {
+    private final OrderRepository repository;
+
+    public OrderService(OrderRepository repository) {
+        this.repository = repository;
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrderView> listOrders(Long customerId, OrderStatus status) {
+        return repository.findWithItemsByCustomerAndStatus(customerId, status)
+                .stream()
+                .map(OrderView::from)
+                .toList();
+    }
+
+    @Transactional
+    public Order createOrder(Long customerId, CreateOrderRequest request) {
+        Customer customer = customerRepository.findById(customerId)
+                .orElseThrow(() -> new NotFoundException("Customer not found"));
+        Order order = new Order();
+        order.setCustomer(customer);
+        order.setStatus(OrderStatus.PENDING);
+        BigDecimal total = BigDecimal.ZERO;
+        for (ItemRequest item : request.items()) {
+            OrderItem oi = new OrderItem();
+            oi.setOrder(order);
+            oi.setSku(item.sku());
+            oi.setQuantity(item.quantity());
+            oi.setUnitPrice(item.unitPrice());
+            order.getItems().add(oi);
+            total = total.add(item.unitPrice().multiply(BigDecimal.valueOf(item.quantity())));
+        }
+        order.setTotal(total);
+        return repository.save(order); // INSERT order + items em uma transação
+    }
+}
+```
+
+Passo a passo:
+1. O controller recebe a requisição e valida o DTO (Bean Validation).
+2. O service abre transação (@Transactional) e busca o cliente; se não existir, lança exceção e faz rollback.
+3. Cria a entidade Order e seus OrderItem; a associação bidirecional mantém consistência em memória.
+4. O Hibernate gera INSERT para order, obtém o ID gerado, depois INSERT para cada item, tudo na mesma transação.
+5. Commit grava no WAL e torna as alterações visíveis conforme nível de isolamento.
+6. Na leitura, o fetch join gera um único SQL com JOIN, evitando N+1; o índice (customer_id, status) acelera o filtro e a ordenação por created_at pode usar índice adicional se necessário.
+7. Consultas de análise (relatórios) devem usar projeções/DTOs e, se pesadas, rodar em réplica read-only ou materialized view.
+
+## 4. Boas Práticas e Padrões de Arquitetura
+- Modelagem normalizada até 3NF para OLTP; desnormalize apenas com medição e propósito (read models/CQRS).
+- Sempre defina chaves primárias surrogate (BIGSERIAL/UUID) e chaves estrangeiras com ON DELETE apropriado.
+- Crie índices com base em padrões reais de consulta (EXPLAIN), não por palpite; remova índices não usados.
+- Use transações curtas e nível de isolamento adequado (READ COMMITTED padrão; SERIALIZABLE para invariantes críticos).
+- Evite lógica de negócio no banco além de constraints e triggers simples; domínio na aplicação.
+- Paginação com keyset (WHERE id > ? ORDER BY id LIMIT ?) em vez de OFFSET em tabelas grandes.
+- Separe leitura e escrita quando necessário (CQRS, réplicas read-only, materialized views).
+- Cache (Redis) com TTL curto e invalidação explícita; nunca cache sem estratégia de expiração.
+- Migrations versionadas (Flyway/Liquibase) e nunca alterar schema manualmente em produção.
+- Connection pooling (HikariCP) com tamanho baseado em CPU/IO, não arbitrário.
+- Observabilidade: métricas de conexões, latência de queries, slow query log, lock waits.
+- Segurança: prepared statements/ORM, least privilege por role, criptografia em trânsito (TLS) e em repouso quando exigido, backup testado.
+
+## 5. Erros Comuns e Trade-offs
+- N+1 queries: causa explosão de round-trips; mitigar com fetch join, entity graphs ou DTO projections.
+- Índices excessivos: aceleram leitura mas penalizam escrita e consomem espaço; cada índice é um trade-off.
+- Transações longas: aumentam lock contention, bloat e risco de deadlock; mantenha curtas.
+- Uso de SELECT * e carregamento de entidades completas em listagens: desperdiça I/O e memória.
+- Ignorar cardinalidade/estatísticas: planner escolhe planos ruins; rode ANALYZE após cargas grandes.
+- Abuso de ORM lazy loading em loops: gera queries implícitas; prefira queries explícitas.
+- Cache incoerente: dados stale; defina TTL e invalidação; aceite eventual consistency quando apropriado.
+- NoSQL prematuro: perde joins e transações; use quando modelo flexível/escala horizontal justificar.
+- UUID como PK em B-tree pode causar fragmentação; use UUIDv7 ou sequencial quando possível.
+- OFFSET profundo é O(n) na prática; use keyset pagination.
+- Lock pessimista em toda operação reduz throughput; prefira otimista (version) para conflitos raros.
+
+## 6. Pontos-Chave de Revisão
+- ACID e MVCC garantem consistência e concorrência sem bloqueios excessivos.
+- Índices (B-tree) aceleram busca/ordenação, mas custam escrita e espaço.
+- EXPLAIN ANALYZE é a ferramenta principal para diagnosticar performance.
+- Evite N+1 com fetch join/projeções e transações curtas.
+- Paginação por keyset escala melhor que OFFSET.
+- Cache exige TTL e estratégia de invalidação.
+- NoSQL/Cache são complementos, não substitutos automáticos do relacional.
+
+## 7. Referências de Estudo
+- *PostgreSQL Tutorial* (modelagem, SQL, índices, transações)
+- *Use The Index, Luke!* (performance e índices)
+- *Baeldung* (Spring Data JPA, transações, Hibernate)
+- *Roadmap.sh (Backend)* (fundamentos de banco de dados)
+- *StrataScratch* e *SQLBolt* (prática de SQL)
+- *Martin Fowler* (CQRS, patterns de persistência)
+- *System Design Primer* (replicação, sharding, consistência)
