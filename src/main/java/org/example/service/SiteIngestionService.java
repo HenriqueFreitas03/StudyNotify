@@ -12,13 +12,16 @@ public class SiteIngestionService {
     private final ArticleExtractorService articleExtractor;
     private final SummaryService summaryService;
     private final RssIngestionService rssService;
+    private final IngestionTransformationService transformationService;
 
     public SiteIngestionService(ArticleExtractorService articleExtractor,
-                               SummaryService summaryService,
-                               RssIngestionService rssService) {
+                                SummaryService summaryService,
+                                RssIngestionService rssService,
+                                IngestionTransformationService transformationService) {
         this.articleExtractor = articleExtractor;
         this.summaryService = summaryService;
         this.rssService = rssService;
+        this.transformationService = transformationService;
     }
 
     @Transactional
@@ -48,6 +51,7 @@ public class SiteIngestionService {
         }
 
         String text = articleExtractor.extract(u);
-        return summaryService.create("Conteudo: " + u, text, topicId);
+        var result = transformationService.transform("Conteudo: " + u, text, topicId, u);
+        return summaryService.findById(result.summaryId());
     }
 }

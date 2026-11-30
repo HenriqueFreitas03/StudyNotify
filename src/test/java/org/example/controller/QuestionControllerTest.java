@@ -41,7 +41,7 @@ class QuestionControllerTest {
     void create_shouldReturnOk() throws Exception {
         Question q = new Question();
         q.setText("Q");
-        when(service.create(any(), any(), any(int.class), any(), any(), any())).thenReturn(q);
+        when(service.create(any(), any(), any(int.class), any(), any(), any(), any(), any(), any(), any())).thenReturn(q);
 
         mockMvc.perform(post("/api/questions")
                         .contentType(MediaType.APPLICATION_JSON)

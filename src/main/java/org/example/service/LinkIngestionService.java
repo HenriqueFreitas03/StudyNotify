@@ -2,7 +2,6 @@ package org.example.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.example.entity.Summary;
 import org.example.entity.Topic;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -26,15 +25,16 @@ import java.util.List;
 public class LinkIngestionService {
 
     private final TopicService topicService;
-    private final SummaryService summaryService;
+    private final IngestionTransformationService transformationService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Value("${studynotify.ingestion.search-url-template:}")
     private String searchUrlTemplate;
 
-    public LinkIngestionService(TopicService topicService, SummaryService summaryService) {
+    public LinkIngestionService(TopicService topicService,
+                                IngestionTransformationService transformationService) {
         this.topicService = topicService;
-        this.summaryService = summaryService;
+        this.transformationService = transformationService;
     }
 
     public record LinkRequest(String url, Long topicId, String query, String title) { }
@@ -90,8 +90,8 @@ public class LinkIngestionService {
                     ? req.title().trim()
                     : "Conteúdo: " + (topic != null ? topic.getName() : targetUrl);
 
-            Summary summary = summaryService.upsertByUrl(title, content, topicId, targetUrl);
-            return new LinkResult(true, summary.getId(), "updated", null, targetUrl);
+            var result = transformationService.transform(title, content, topicId, targetUrl);
+            return new LinkResult(true, result.summaryId(), "updated", null, targetUrl);
         } catch (IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {

@@ -38,6 +38,9 @@ public class Summary {
     @Column(name = "source_url", length = 1000)
     private String sourceUrl;
 
+    @Column(name = "processing_status", length = 20)
+    private String processingStatus = "REVIEWED";
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public String getTitle() { return title; }
@@ -50,4 +53,6 @@ public class Summary {
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public String getSourceUrl() { return sourceUrl; }
     public void setSourceUrl(String sourceUrl) { this.sourceUrl = sourceUrl; }
+    public String getProcessingStatus() { return processingStatus; }
+    public void setProcessingStatus(String processingStatus) { this.processingStatus = processingStatus; }
 }

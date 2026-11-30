@@ -40,16 +40,24 @@ public class QuestionController {
 
     @PostMapping
     public Question create(@RequestBody Map<String, Object> body) {
-        String text = String.valueOf(body.getOrDefault("text", body.getOrDefault("question", ""))).trim();
+        Object textObj = body.containsKey("text") ? body.get("text") : body.get("question");
+        String text = textObj == null ? "" : String.valueOf(textObj).trim();
         if (text.isEmpty()) {
             throw new IllegalArgumentException("text is required");
         }
         List<String> options = toStringList(body.get("options"));
+        if (!body.containsKey("correctAnswer") || body.get("correctAnswer") == null) {
+            throw new IllegalArgumentException("correctAnswer is required");
+        }
         int correctAnswer = parseInt(body.get("correctAnswer"), 0);
-        String explanation = body.get("explanation") == null ? null : String.valueOf(body.get("explanation"));
-        String category = body.get("category") == null ? null : String.valueOf(body.get("category"));
+        String explanation = asString(body.get("explanation"));
+        String category = asString(body.get("category"));
+        String difficulty = asString(body.get("difficulty"));
+        List<String> tags = toStringList(body.get("tags"));
+        String type = asString(body.get("type"));
+        String codeSnippet = asString(body.get("codeSnippet"));
         Long topicId = parseLong(body.get("topicId"));
-        return service.create(text, options, correctAnswer, explanation, category, topicId);
+        return service.create(text, options, correctAnswer, explanation, category, difficulty, tags, type, codeSnippet, topicId);
     }
 
     @PutMapping("/{id}")
@@ -65,9 +73,13 @@ public class QuestionController {
         String explanation = body.containsKey("explanation") && explanationObj != null ? String.valueOf(explanationObj) : null;
         Object categoryObj = body.get("category");
         String category = body.containsKey("category") && categoryObj != null ? String.valueOf(categoryObj) : null;
+        String difficulty = body.containsKey("difficulty") && body.get("difficulty") != null ? String.valueOf(body.get("difficulty")) : null;
+        List<String> tags = body.containsKey("tags") ? toStringList(body.get("tags")) : null;
+        String type = body.containsKey("type") ? asString(body.get("type")) : null;
+        String codeSnippet = body.containsKey("codeSnippet") ? asString(body.get("codeSnippet")) : null;
         Long topicId = body.containsKey("topicId") ? parseLong(body.get("topicId")) : null;
         Boolean clearTopic = body.containsKey("clearTopic") ? Boolean.parseBoolean(String.valueOf(body.get("clearTopic"))) : null;
-        return service.update(id, text, options, correctAnswer, explanation, category, topicId, clearTopic);
+        return service.update(id, text, options, correctAnswer, explanation, category, difficulty, tags, type, codeSnippet, topicId, clearTopic);
     }
 
     @DeleteMapping("/{id}")
@@ -116,6 +128,10 @@ public class QuestionController {
     private static int parseInt(Object obj, int def) {
         if (obj == null) return def;
         try { return Integer.parseInt(String.valueOf(obj)); } catch (NumberFormatException e) { return def; }
+    }
+
+    private static String asString(Object obj) {
+        return obj == null ? null : String.valueOf(obj);
     }
 
     private static Long parseLong(Object obj) {

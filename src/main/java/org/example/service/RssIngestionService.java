@@ -19,19 +19,21 @@ import java.util.List;
 @Service
 public class RssIngestionService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RssIngestionService.class);
+
     private final FeedSourceRepository sourceRepository;
     private final FeedItemRepository itemRepository;
     private final TopicService topicService;
-    private final SummaryService summaryService;
+    private final IngestionTransformationService transformationService;
 
     public RssIngestionService(FeedSourceRepository sourceRepository,
                                FeedItemRepository itemRepository,
                                TopicService topicService,
-                               SummaryService summaryService) {
+                               IngestionTransformationService transformationService) {
         this.sourceRepository = sourceRepository;
         this.itemRepository = itemRepository;
         this.topicService = topicService;
-        this.summaryService = summaryService;
+        this.transformationService = transformationService;
     }
 
     @jakarta.annotation.PostConstruct
@@ -212,9 +214,9 @@ public class RssIngestionService {
 
                 Long topicId = source.getTopic() == null ? null : source.getTopic().getId();
                 try {
-                    summaryService.create(title.trim(), content, topicId);
-                } catch (Exception ignored) {
-                    // summary creation is best-effort
+                    transformationService.transform(title.trim(), content, topicId, link);
+                } catch (Exception ex) {
+                    log.warn("Falha ao transformar item do feed {} ({}): {}", sourceId, link, ex.toString());
                 }
                 created++;
             }

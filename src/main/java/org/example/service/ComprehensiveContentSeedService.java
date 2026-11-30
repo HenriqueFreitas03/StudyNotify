@@ -555,9 +555,13 @@ public class ComprehensiveContentSeedService {
                     """)
     );
 
-    public ComprehensiveContentSeedService(TopicService topicService, SummaryService summaryService) {
+    private final CuratedContentSeedService curatedContentSeedService;
+
+    public ComprehensiveContentSeedService(TopicService topicService, SummaryService summaryService,
+                                           CuratedContentSeedService curatedContentSeedService) {
         this.topicService = topicService;
         this.summaryService = summaryService;
+        this.curatedContentSeedService = curatedContentSeedService;
     }
 
     @jakarta.annotation.PostConstruct
@@ -579,11 +583,13 @@ public class ComprehensiveContentSeedService {
     public void seedTopic(Topic t) {
         if (t == null || t.getName() == null) return;
         String content = CONTENT.get(t.getName().trim());
-        if (content == null || content.isBlank()) return;
-        String title = "Conteudo Abrangente - " + t.getName().trim();
-        // idempotencia por titulo
-        List<Summary> existing = summaryService.findAll(t.getId());
-        if (existing != null && existing.stream().anyMatch(s -> title.equalsIgnoreCase(s.getTitle()))) return;
-        summaryService.create(title, content.trim(), t.getId());
+        if (content != null && !content.isBlank()) {
+            String title = "Conteudo Abrangente - " + t.getName().trim();
+            List<Summary> existing = summaryService.findAll(t.getId());
+            if (existing == null || existing.stream().noneMatch(s -> title.equalsIgnoreCase(s.getTitle()))) {
+                summaryService.create(title, content.trim(), t.getId());
+            }
+        }
+        curatedContentSeedService.seedTopic(t);
     }
 }

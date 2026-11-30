@@ -1,10 +1,13 @@
 package org.example.controller;
 
 import org.example.entity.Summary;
+import org.example.service.IngestionTransformationService;
 import org.example.service.LinkIngestionService;
 import org.example.service.SiteIngestionService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -20,10 +23,13 @@ public class ContentIngestionController {
 
     private final SiteIngestionService service;
     private final LinkIngestionService linkService;
+    private final IngestionTransformationService transformationService;
 
-    public ContentIngestionController(SiteIngestionService service, LinkIngestionService linkService) {
+    public ContentIngestionController(SiteIngestionService service, LinkIngestionService linkService,
+                                      IngestionTransformationService transformationService) {
         this.service = service;
         this.linkService = linkService;
+        this.transformationService = transformationService;
     }
 
     @PostMapping("/site")
@@ -90,6 +96,18 @@ public class ContentIngestionController {
             results.add(out);
         }
         return Map.of("results", results, "total", results.size());
+    }
+
+    @GetMapping("/summaries")
+    public Map<String, Object> summaries(@org.springframework.web.bind.annotation.RequestParam(name = "status", required = false) String status) {
+        List<Summary> summaries = transformationService.findSummaries(status);
+        return Map.of("summaries", summaries, "total", summaries.size());
+    }
+
+    @PostMapping("/summaries/{id}/review")
+    public Map<String, Object> review(@PathVariable("id") Long id) {
+        Summary s = transformationService.review(id);
+        return Map.of("id", s.getId(), "status", s.getProcessingStatus());
     }
 
     private LinkIngestionService.LinkRequest toRequest(Map<?, ?> m) {

@@ -16,15 +16,24 @@ public class StudyContentSeedService {
     private final SummaryService summaryService;
     private final FlashcardService flashcardService;
     private final QuestionService questionService;
+    private final ExerciseService exerciseService;
+    private final CuratedContentSeedService curatedContentSeedService;
+    private final ContentSeedWriter writer;
 
     public StudyContentSeedService(TopicService topicService,
-                                  SummaryService summaryService,
-                                  FlashcardService flashcardService,
-                                  QuestionService questionService) {
+                                   SummaryService summaryService,
+                                   FlashcardService flashcardService,
+                                   QuestionService questionService,
+                                   ExerciseService exerciseService,
+                                   CuratedContentSeedService curatedContentSeedService,
+                                   ContentSeedWriter writer) {
         this.topicService = topicService;
         this.summaryService = summaryService;
         this.flashcardService = flashcardService;
         this.questionService = questionService;
+        this.exerciseService = exerciseService;
+        this.curatedContentSeedService = curatedContentSeedService;
+        this.writer = writer;
     }
 
     @jakarta.annotation.PostConstruct
@@ -37,9 +46,35 @@ public class StudyContentSeedService {
     public void seedAll() {
         List<Topic> topics = topicService.findAll();
         if (topics == null) return;
-        for (Topic t : topics) {
+        List<Topic> ordered = new java.util.ArrayList<>(topics);
+        ordered.sort(java.util.Comparator
+                .comparingInt((Topic t) -> gapScore(t)).reversed()
+                .thenComparingLong(t -> contentTotal(t)));
+        for (Topic t : ordered) {
             seedTopic(t);
         }
+    }
+
+    private int gapScore(Topic t) {
+        if (t == null || t.getId() == null) return 0;
+        int score = 0;
+        long questions = questionService.findAll(t.getId(), null).size();
+        long cards = flashcardService.findAll(t.getId()).size();
+        long summaries = summaryService.findAll(t.getId()).size();
+        long exercises = exerciseService.findAll(t.getId(), null).size();
+        if (questions < 15) score++;
+        if (cards < 10) score++;
+        if (summaries < 1) score++;
+        if (exercises < 3) score++;
+        return score;
+    }
+
+    private long contentTotal(Topic t) {
+        if (t == null || t.getId() == null) return 0;
+        return questionService.findAll(t.getId(), null).size()
+                + flashcardService.findAll(t.getId()).size()
+                + summaryService.findAll(t.getId()).size()
+                + exerciseService.findAll(t.getId(), null).size();
     }
 
     @Transactional
@@ -62,6 +97,7 @@ public class StudyContentSeedService {
             default -> { }
         }
         seedReading(t);
+        curatedContentSeedService.seedTopic(t);
     }
 
     private void S(Topic t, String title, String content) {
@@ -72,12 +108,12 @@ public class StudyContentSeedService {
     private void F(Topic t, String front, String back) {
         List<Flashcard> existing = flashcardService.findAll();
         if (existing != null && existing.stream().anyMatch(f -> f.getTopic() != null && t.getId() != null && t.getId().equals(f.getTopic().getId()) && f.getFront() != null && f.getFront().equalsIgnoreCase(front))) return;
-        flashcardService.create(front, back, t.getId());
+        writer.createFlashcard(front, back, t.getId());
     }
     private void Q(Topic t, String text, List<String> opts, int correct, String expl, String cat) {
         List<Question> existing = questionService.findAll(t.getId(), null);
         if (existing != null && existing.stream().anyMatch(q -> q.getText() != null && q.getText().equalsIgnoreCase(text))) return;
-        questionService.create(text, opts, correct, expl, cat, t.getId());
+        writer.createQuestion(text, opts, correct, expl, cat, t.getId());
     }
 
     private void seedFundamentos(Topic t) {

@@ -11,7 +11,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class QuestionService {
@@ -43,15 +45,52 @@ public class QuestionService {
                 .orElseThrow(() -> new IllegalArgumentException("Question not found: " + id));
     }
 
+    private boolean isDifficulty(String s) {
+        if (s == null) return false;
+        String v = s.trim().toUpperCase();
+        return v.equals("EASY") || v.equals("MEDIUM") || v.equals("HARD");
+    }
+
+    private String normalizeDifficulty(String d) {
+        if (d == null || d.isBlank()) return "MEDIUM";
+        String v = d.trim().toUpperCase();
+        if (v.equals("EASY") || v.equals("MEDIUM") || v.equals("HARD")) return v;
+        return "MEDIUM";
+    }
+
+    private void applyDifficultyCategory(Question q, String difficultyInput, String categoryInput) {
+        if (isDifficulty(difficultyInput)) q.setDifficulty(normalizeDifficulty(difficultyInput));
+        else if (difficultyInput != null && !difficultyInput.isBlank() && q.getCategory() == null) q.setCategory(difficultyInput);
+        if (isDifficulty(categoryInput)) q.setDifficulty(normalizeDifficulty(categoryInput));
+        else if (categoryInput != null) q.setCategory(categoryInput);
+        if (q.getDifficulty() == null) q.setDifficulty("MEDIUM");
+    }
+
     @Transactional
     public Question create(String text, List<String> options, int correctAnswer,
                           String explanation, String category, Long topicId) {
+        return create(text, options, correctAnswer, explanation, category, null, null, null, null, topicId);
+    }
+
+    @Transactional
+    public Question create(String text, List<String> options, int correctAnswer,
+                          String explanation, String category, String difficulty, List<String> tags, Long topicId) {
+        return create(text, options, correctAnswer, explanation, category, difficulty, tags, null, null, topicId);
+    }
+
+    @Transactional
+    public Question create(String text, List<String> options, int correctAnswer,
+                          String explanation, String category, String difficulty, List<String> tags,
+                          String type, String codeSnippet, Long topicId) {
         Question q = new Question();
         q.setText(text.trim());
         q.setOptions(options == null ? new ArrayList<>() : new ArrayList<>(options));
         q.setCorrectAnswer(correctAnswer);
         q.setExplanation(explanation);
-        q.setCategory(category);
+        applyDifficultyCategory(q, difficulty, category);
+        q.setTags(tags);
+        if (type != null) q.setType(type);
+        q.setCodeSnippet(codeSnippet);
         if (topicId != null) {
             q.setTopic(topicService.findById(topicId));
         }
@@ -61,12 +100,31 @@ public class QuestionService {
     @Transactional
     public Question update(Long id, String text, List<String> options, Integer correctAnswer,
                            String explanation, String category, Long topicId, Boolean clearTopic) {
+        return update(id, text, options, correctAnswer, explanation, category, null, null, null, null, topicId, clearTopic);
+    }
+
+    @Transactional
+    public Question update(Long id, String text, List<String> options, Integer correctAnswer,
+                           String explanation, String category, String difficulty, List<String> tags,
+                           Long topicId, Boolean clearTopic) {
+        return update(id, text, options, correctAnswer, explanation, category, difficulty, tags, null, null, topicId, clearTopic);
+    }
+
+    @Transactional
+    public Question update(Long id, String text, List<String> options, Integer correctAnswer,
+                           String explanation, String category, String difficulty, List<String> tags,
+                           String type, String codeSnippet, Long topicId, Boolean clearTopic) {
         Question q = findById(id);
         if (text != null && !text.isBlank()) q.setText(text.trim());
         if (options != null) q.setOptions(new ArrayList<>(options));
         if (correctAnswer != null) q.setCorrectAnswer(correctAnswer);
         if (explanation != null) q.setExplanation(explanation);
-        if (category != null) q.setCategory(category);
+        if (difficulty != null || category != null) {
+            applyDifficultyCategory(q, difficulty, category);
+        }
+        if (tags != null) q.setTags(tags);
+        if (type != null) q.setType(type);
+        if (codeSnippet != null) q.setCodeSnippet(codeSnippet);
         if (Boolean.TRUE.equals(clearTopic)) {
             q.setTopic(null);
         } else if (topicId != null) {
@@ -121,6 +179,14 @@ public class QuestionService {
         long totalAttempts = attemptRepository.count();
         double accuracy = totalAttempts == 0 ? 0.0 : (correctAttempts * 100.0 / totalAttempts);
 
+        List<QuestionAttempt> allAttempts = attemptRepository.findAll();
+        Map<Long, List<QuestionAttempt>> attemptsByQuestion = new HashMap<>();
+        for (QuestionAttempt a : allAttempts) {
+            if (a.getQuestion() != null) {
+                attemptsByQuestion.computeIfAbsent(a.getQuestion().getId(), k -> new ArrayList<>()).add(a);
+            }
+        }
+
         List<TopicMetrics> byTopic = new ArrayList<>();
         for (Topic t : topicService.findAll()) {
             List<Question> tq = all.stream()
@@ -131,7 +197,7 @@ public class QuestionService {
             long tqCorrect = 0;
             long tqAttempts = 0;
             for (Question q : tq) {
-                List<QuestionAttempt> attempts = attemptRepository.findByQuestionId(q.getId());
+                List<QuestionAttempt> attempts = attemptsByQuestion.getOrDefault(q.getId(), List.of());
                 tqAnswered += attempts.isEmpty() ? 0 : 1;
                 for (QuestionAttempt a : attempts) {
                     tqAttempts++;
@@ -141,12 +207,11 @@ public class QuestionService {
             double tqAccuracy = tqAttempts == 0 ? 0.0 : (tqCorrect * 100.0 / tqAttempts);
             byTopic.add(new TopicMetrics(t.getId(), t.getName(), tqTotal, tqAnswered, tqCorrect, tqAccuracy));
         }
-        // questions without topic
         List<Question> noTopic = all.stream().filter(q -> q.getTopic() == null).toList();
         if (!noTopic.isEmpty()) {
             long ntAnswered = 0, ntCorrect = 0, ntAttempts = 0;
             for (Question q : noTopic) {
-                List<QuestionAttempt> attempts = attemptRepository.findByQuestionId(q.getId());
+                List<QuestionAttempt> attempts = attemptsByQuestion.getOrDefault(q.getId(), List.of());
                 ntAnswered += attempts.isEmpty() ? 0 : 1;
                 for (QuestionAttempt a : attempts) {
                     ntAttempts++;

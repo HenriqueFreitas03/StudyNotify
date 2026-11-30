@@ -22,6 +22,17 @@ public class SummaryService {
 
     @jakarta.annotation.PostConstruct
     @Transactional
+    public void normalizeExistingStatuses() {
+        for (Summary s : repository.findAll()) {
+            if (s.getProcessingStatus() == null || s.getProcessingStatus().isBlank()) {
+                s.setProcessingStatus("REVIEWED");
+                repository.save(s);
+            }
+        }
+    }
+
+    @jakarta.annotation.PostConstruct
+    @Transactional
     public void seed() {
         if (repository.count() == 0) {
             create("Java 17/21 para desenvolvedores", "Foque em records, sealed classes, pattern matching, text blocks e virtual threads (21).", findTopic("Java"));
@@ -70,6 +81,11 @@ public class SummaryService {
 
     @Transactional
     public Summary upsertByUrl(String title, String content, Long topicId, String sourceUrl) {
+        return upsertByUrl(title, content, topicId, sourceUrl, "REVIEWED");
+    }
+
+    @Transactional
+    public Summary upsertByUrl(String title, String content, Long topicId, String sourceUrl, String status) {
         Summary s = null;
         String url = (sourceUrl == null) ? null : sourceUrl.trim();
         if (url != null && !url.isBlank()) {
@@ -92,6 +108,28 @@ public class SummaryService {
             try { s.setTopic(topicService.findById(topicId)); } catch (Exception ignored) { }
         }
         if (url != null && !url.isBlank()) s.setSourceUrl(url);
+        s.setProcessingStatus(normalizeStatus(status));
         return repository.save(s);
+    }
+
+    @Transactional
+    public Summary updateStatus(Long id, String status) {
+        Summary s = findById(id);
+        s.setProcessingStatus(normalizeStatus(status));
+        return repository.save(s);
+    }
+
+    public List<Summary> findByStatus(String status) {
+        if (status == null || status.isBlank()) return findAll();
+        return repository.findByProcessingStatusIgnoreCase(status.trim());
+    }
+
+    private static String normalizeStatus(String status) {
+        if (status == null || status.isBlank()) return "REVIEWED";
+        String value = status.trim().toUpperCase();
+        return switch (value) {
+            case "INGESTED", "SUMMARIZED", "REVIEWED" -> value;
+            default -> "REVIEWED";
+        };
     }
 }
