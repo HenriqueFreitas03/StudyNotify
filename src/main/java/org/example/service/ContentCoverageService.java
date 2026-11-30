@@ -30,9 +30,6 @@ public class ContentCoverageService {
     @Value("${studynotify.content.min-summaries:1}")
     private int minSummaries = 1;
 
-    @Value("${studynotify.content.min-exercises:3}")
-    private int minExercises = 3;
-
     public ContentCoverageService(TopicService topicService,
                                  QuestionService questionService,
                                  FlashcardService flashcardService,
@@ -73,7 +70,6 @@ public class ContentCoverageService {
             if (q < minQuestions) { reasons.add("questões<" + minQuestions); gapScore++; }
             if (f < minFlashcards) { reasons.add("flashcards<" + minFlashcards); gapScore++; }
             if (s < minSummaries) { reasons.add("resumos<" + minSummaries); gapScore++; }
-            if (e < minExercises) { reasons.add("exercícios<" + minExercises); gapScore++; }
 
             boolean gap = gapScore > 0;
             String gapReasons = String.join(", ", reasons);
@@ -91,7 +87,6 @@ public class ContentCoverageService {
         if (c.questions() < minQuestions) score++;
         if (c.flashcards() < minFlashcards) score++;
         if (c.summaries() < minSummaries) score++;
-        if (c.exercises() < minExercises) score++;
         return score;
     }
 

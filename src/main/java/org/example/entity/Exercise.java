@@ -11,7 +11,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Lob;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
@@ -20,7 +19,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "exercise", uniqueConstraints = @UniqueConstraint(name = "uk_exercise_topic_title", columnNames = {"topic_id", "title"}))
 @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class Exercise {
 
