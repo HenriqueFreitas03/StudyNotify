@@ -4,8 +4,9 @@ import { api } from './api';
 interface Topic { id: number; name: string; color?: string; }
 interface Question {
   id: number; text: string; options: string[]; correctAnswer: number;
-  explanation?: string; category?: string; topic?: { id: number; name: string } | null;
+  explanation?: string; category?: string; difficulty?: string; topic?: { id: number; name: string } | null;
 }
+interface Exercise { id: number; title: string; description?: string; difficulty?: string; topic?: { id: number; name: string } | null; }
 interface AnswerResult { correct: boolean; chosen: number; correctAnswer: number; explanation: string; }
 interface TopicMetrics { topicId: number | null; topicName: string; totalQuestions: number; answeredQuestions: number; correctAnswers: number; accuracyPercent: number; }
 interface QuestionMetrics { totalQuestions: number; answeredQuestions: number; correctAnswers: number; accuracyPercent: number; byTopic: TopicMetrics[]; }
@@ -16,11 +17,12 @@ interface StudyNote { id: number; title: string; content?: string; topic?: { id:
 interface StudySession { id: number; durationMinutes?: number; type: string; topic?: { id: number; name: string } | null; }
 
 export default function StudyPage() {
-  const [tab, setTab] = useState<'questions'|'summaries'|'flashcards'|'documents'|'pomodoro'|'notes'>('questions');
+  const [tab, setTab] = useState<'questions'|'summaries'|'flashcards'|'documents'|'pomodoro'|'notes'|'exercises'>('questions');
   const [topics, setTopics] = useState<Topic[]>([]);
 
   // questions
   const [filterTopicId, setFilterTopicId] = useState<number | null>(null);
+  const [filterDifficulty, setFilterDifficulty] = useState<string>('');
   const [onlyWrong, setOnlyWrong] = useState(false);
   const [quiz, setQuiz] = useState<Question[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -40,6 +42,7 @@ export default function StudyPage() {
 
   // flashcards
   const [flashcards, setFlashcards] = useState<Flashcard[]>([]);
+  const [exercises, setExercises] = useState<Exercise[]>([]);
   const [newFront, setNewFront] = useState('');
   const [newBack, setNewBack] = useState('');
   const [flipped, setFlipped] = useState<Record<number, boolean>>({});
@@ -68,6 +71,7 @@ export default function StudyPage() {
   const [llmQuestion, setLlmQuestion] = useState('');
   const [llmResult, setLlmResult] = useState('');
   const [llmLoading, setLlmLoading] = useState(false);
+  const [llmStatus, setLlmStatus] = useState<boolean | null>(null);
 
   const question: Question | undefined = quiz[currentIndex];
   const summary = summaries.find((s) => s.id === summaryId) ?? summaries[0];
@@ -83,7 +87,8 @@ export default function StudyPage() {
       if (onlyWrong) params.set('onlyWrong', 'true');
       const qs = params.toString();
       const data = await api<Question[]>(`/api/questions/quiz${qs ? '?' + qs : ''}`);
-      setQuiz(data);
+      const filtered = filterDifficulty ? data.filter((q) => (q.difficulty || 'MEDIUM').toUpperCase() === filterDifficulty.toUpperCase()) : data;
+      setQuiz(filtered);
       setCurrentIndex(0); setSelected(null); setChecked(false); setResult(null); setScore(0); setTotal(0);
     } catch { setQuiz([]); } finally { setLoading(false); }
   }
@@ -97,15 +102,17 @@ export default function StudyPage() {
     } catch { /* ignore */ }
   }
   async function loadFlashcards() { try { setFlashcards(await api<Flashcard[]>('/api/flashcards')); } catch { /* ignore */ } }
+  async function loadExercises() { try { setExercises(await api<Exercise[]>('/api/exercises')); } catch { /* ignore */ } }
   async function loadDocuments() { try { setDocuments(await api<StudyDocument[]>('/api/documents')); } catch { /* ignore */ } }
   async function loadNotes() { try { setNotes(await api<StudyNote[]>('/api/notes')); } catch { /* ignore */ } }
   async function loadSessions() { try { setSessions(await api<StudySession[]>('/api/study-sessions')); } catch { /* ignore */ } }
 
   useEffect(() => {
-    loadTopics(); loadQuiz(); loadMetrics(); loadSummaries(); loadFlashcards(); loadDocuments(); loadNotes(); loadSessions();
+    loadTopics(); loadQuiz(); loadMetrics(); loadSummaries(); loadFlashcards(); loadDocuments(); loadNotes(); loadSessions(); loadExercises();
+    try { api<{ enabled: boolean }>('/api/llm/status').then((r) => setLlmStatus(r.enabled)).catch(() => setLlmStatus(null)); } catch { /* ignore */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  useEffect(() => { loadQuiz(); /* eslint-disable-next-line */ }, [filterTopicId, onlyWrong]);
+  useEffect(() => { loadQuiz(); /* eslint-disable-next-line */ }, [filterTopicId, onlyWrong, filterDifficulty]);
 
   // pomodoro timer
   useEffect(() => {
@@ -237,7 +244,7 @@ export default function StudyPage() {
       <div className="card">
         <h2>Página de Estudos</h2>
         <div className="add-row" style={{ flexWrap: 'wrap' }}>
-          {(['questions','summaries','flashcards','documents','pomodoro','notes'] as const).map((t) => (
+          {(['questions','summaries','flashcards','exercises','documents','pomodoro','notes'] as const).map((t) => (
             <button key={t} onClick={() => setTab(t)} style={{ fontWeight: tab === t ? 'bold' : 'normal' }}>{t}</button>
           ))}
         </div>
@@ -255,6 +262,14 @@ export default function StudyPage() {
             </label>
             <label style={{ display: 'flex', alignItems: 'center', gap: '.35rem' }}>
               <input type="checkbox" checked={onlyWrong} onChange={(e) => setOnlyWrong(e.target.checked)} /> Apenas erradas
+            </label>
+            <label>Dificuldade:
+              <select value={filterDifficulty} onChange={(e) => setFilterDifficulty(e.target.value)}>
+                <option value="">Todas</option>
+                <option value="EASY">Fácil</option>
+                <option value="MEDIUM">Médio</option>
+                <option value="HARD">Difícil</option>
+              </select>
             </label>
             <span className="status">Pontuação: {score}/{total}</span>
             <button onClick={resetPractice}>Reiniciar</button>
@@ -339,6 +354,22 @@ export default function StudyPage() {
         </div>
       )}
 
+      {tab === 'exercises' && (
+        <div className="card">
+          <h2>Exercícios</h2>
+          <ul className="checklist">
+            {exercises.map((e) => (
+              <li key={e.id}>
+                <span className="label">{e.title}</span>
+                <span className="status" style={{ marginLeft: '.5rem' }}>{e.difficulty || 'MEDIUM'}</span>
+                {e.description && <p className="status" style={{ width: '100%' }}>{e.description}</p>}
+              </li>
+            ))}
+          </ul>
+          {exercises.length === 0 && <p className="status">Sem exercícios.</p>}
+        </div>
+      )}
+
       {tab === 'documents' && (
         <div className="card">
           <h2>Documentos</h2>
@@ -404,7 +435,7 @@ export default function StudyPage() {
       )}
 
       <div className="card">
-        <h2>Assistente LLM Local</h2>
+        <h2>Assistente LLM Local {llmStatus === null ? '' : (llmStatus ? '(online)' : '(offline)')}</h2>
         <textarea value={llmText} onChange={(e) => setLlmText(e.target.value)} placeholder="Cole texto/contexto para duvidas especificas..." rows={6} style={{ width: '100%' }} />
         <div className="add-row" style={{ marginTop: '.5rem' }}>
           <input value={llmQuestion} onChange={(e) => setLlmQuestion(e.target.value)} placeholder="Sua pergunta..." style={{ flex: 1 }} />

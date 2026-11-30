@@ -186,6 +186,8 @@ Queued emails are persisted in H2 and processed every 5s by `EmailQueueScheduler
 - [x] Fase 5: LLM restrito a duvidas especificas (POST /api/llm/ask com contexto local)
 - [x] Roadmap de estudos com topicos (8 areas) + seed /api/roadmap/seed-study e fontes RSS /api/feeds/seed-study
 - [x] Conteudo de estudo expandido com referencias a documentacao oficial (MDN, Cloudflare, Oracle, Dev.java, PostgreSQL, MongoDB, Redis, OpenAPI, Kafka/RabbitMQ, Spring Security, JWT/OAuth2, OWASP, JUnit/Mockito/Testcontainers, Docker, GitHub Actions, Refactoring Guru, Microservices.io)
+- [x] Métricas de cobertura de conteúdo por tópico + endpoint /api/content/gaps (Etapa 1)
+- [x] Modelo híbrido: difficulty/tags em Question e Flashcard + entidade Exercise com CRUD /api/exercises (Etapa 2)
 
 ## Conteudo de estudo adicionado (bases oficiais)
 
@@ -256,7 +258,7 @@ Objetivo: aumentar a produtividade com técnicas comprovadas de foco.
 
 ## Next Steps (Engineering)
 - [x] Ops/metrics (actuator health + info)
-- [ ] Production database (PostgreSQL instead of H2)
+  - [ ] Production database (PostgreSQL instead of H2)
 - [ ] Security on the REST API (API key / OAuth2)
 - [ ] More templates (welcome, reminder, digest)
 - [ ] Testes para novos módulos (topics, questions, documents, study sessions)
@@ -477,3 +479,147 @@ Passo a passo:
 - *StrataScratch* e *SQLBolt* (prática de SQL)
 - *Martin Fowler* (CQRS, patterns de persistência)
 - *System Design Primer* (replicação, sharding, consistência)
+
+## Plano de Enriquecimento de Conteúdo (Estudo)
+
+### Objetivo
+
+Enriquecer o conteúdo de estudo (revisão + entendimento) de forma mensurável, priorizando tópicos com baixa cobertura/acurácia, usando resumos Markdown + entidades estruturadas (Question/Flashcard/Exercise), com seed manual + ingestão + LLM assistido.
+
+### Etapas
+
+#### 1. Métricas de cobertura e gaps [x]
+- Estender QuestionService.metrics() com cobertura por tópico (qtd. questões/flashcards/resumos/exercícios).
+- Novo endpoint /api/content/gaps listando tópicos abaixo do limiar (ex.: <15 questões, <10 flashcards, <1 exercício).
+- Critério de aceite: priorização automática dos 3 piores.
+- 
+#### 2. Modelo híbrido (entidades) [x]
+- Adicionar a Question: difficulty (EASY/MEDIUM/HARD), type, codeSnippet, tags.
+- Adicionar a Flashcard: difficulty, tags.
+- Nova entidade Exercise (title, description, starterCode, solution, difficulty, topic, tags) + repo/service/controller.
+- Migração JPA (ddl-auto) + testes básicos.
+- Critério: CRUD funcional e integrado ao frontend.
+
+#### 3. Seed de conteúdo base (curado)
+- Expandir StudyContentSeedService e ComprehensiveContentSeedService para incluir questões por dificuldade, flashcards por subtópico e exercícios.
+- Idempotência por título (já existe).
+- Priorizar tópicos com gaps.
+- Critério: cada tópico do roadmap tem ≥1 resumo abrangente, ≥10 flashcards, ≥15 questões (distribuídas), ≥3 exercícios.
+
+#### 4. Ingestão e transformação
+- Reaproveitar RssIngestionService/SiteIngestionService/LinkIngestionService.
+- Adicionar status de processamento (ingested → summarized → reviewed) e dedup por sourceUrl (já existe upsertByUrl).
+- Transformar conteúdo ingerido em resumos/flashcards (heurística ou LLM).
+- Critério: fontes oficiais viram resumos referenciados.
+
+#### 5. Geração assistida (LLM)
+- Estender QuestionDraft/TopicBootstrapService com difficulty, type, codeSnippet.
+- Fluxo: LLM gera draft → revisão humana → aprovação → vira entidade oficial.
+- Grounding no corpus local.
+- Critério: endpoint /api/question-drafts funcional para novos tipos.
+
+#### 6. UX de revisão/entendimento no frontend
+- Filtros por dificuldade/tipo/tags no StudyPage.
+- Aba "Exercícios" com visualização de código.
+- Dashboard de cobertura por tópico.
+- (Opcional) SRS básico para flashcards.
+
+#### 7. Testes e validação
+- Testes para Exercise, métricas de gap, idempotência de seed.
+- mvn test verde.
+
+### Detalhamento da integração IA (Etapa 5)
+
+#### 1. Prompt JSON (schema rígido)
+  Adicionar em LlmService um método generateStructuredQuestions(String context, int count, String difficulty) que monta prompt exigindo apenas JSON:
+  Você é gerador de questões de estudo. Use SOMENTE o contexto fornecido.
+  Retorne um array JSON válido, sem markdown, com N objetos no formato:
+  [
+  {
+  "text": "pergunta clara e objetiva",
+  "options": ["A", "B", "C", "D"],
+  "correctAnswer": 0,
+  "explanation": "explicação curta fundamentada no contexto",
+  "category": "subtópico",
+  "difficulty": "EASY|MEDIUM|HARD"
+  }
+  ]
+  Regras:
+- 4 alternativas, exatamente uma correta.
+  - Não invente informação fora do contexto; se insuficiente, retorne [].
+  - difficulty deve ser EASY, MEDIUM ou HARD conforme complexidade.
+    Contexto:
+    <contexto>
+  2. Método no LlmService
+  - generateStructuredQuestions(String context, int count, String difficulty):
+  - Sanitiza contexto (trunca a ~4000 chars).
+  - Chama generate(prompt).
+  - Extrai JSON do resultado (regex \[[\s\S]*\]), parse com ObjectMapper.
+  - Valida cada item (text não vazio, options size 4, correctAnswer in range, difficulty válido).
+  - Retorna List<Map<String,Object>> ou List<QuestionDraftDto>.
+  - Se LLM desativado/erro/parse falhar → retorna lista vazia (fallback para drafts genéricos).
+  3. Integração no TopicBootstrapService
+  - Adicionar dependência LlmService.
+  - No bootstrap(topicId, url):
+  - Para cada fonte (summary, feed item, document, URL), após obter texto:
+  - Se llmService.isEnabled(), chamar generateStructuredQuestions(text, 3, null).
+  - Para cada questão gerada, draftService.create(...) com difficulty/category preenchidos.
+  - Dedup por texto (já existe existingTexts).
+  - Se LLM desativado ou sem resultados → fallback para o comportamento atual (drafts genéricos).
+  - Manter idempotência (não duplicar drafts existentes).
+  4. Extensão de QuestionDraft
+  - Adicionar campos: difficulty (String), codeSnippet (String, opcional), source (String: "LLM", "Summary", "Feed", etc.).
+  - Migração JPA (ddl-auto update).
+  - QuestionDraftService.create aceitar novos parâmetros.
+  - approve propagar difficulty para Question (requer adicionar difficulty em Question).
+  5. Extensão de Question
+  - Adicionar difficulty (String/enum) e tags (ElementCollection ou String).
+  - Migração.
+  6. Parser robusto (edge cases)
+  - LLM pode retornar markdown com ```json; extrair com regex.
+  - Se JSON inválido → tentar reparar (remover trailing commas) ou descartar.
+  - Validar correctAnswer range.
+  - Limitar text/explanation a 2000 chars (coluna).
+  - Timeout (já 120s no LlmService).
+  7. Configurações (application.properties)
+     studynotify.llm.enabled=false
+     studynotify.llm.base-url=http://localhost:11434
+     studynotify.llm.model=llama3.1:8b
+     studynotify.llm.questions-per-source=3
+     studynotify.llm.max-context-chars=4000
+  8. Endpoints
+  - POST /api/topics/{id}/bootstrap (já existe) → agora usa LLM se habilitado.
+  - GET /api/llm/status (já existe) → frontend pode mostrar se IA está ativa.
+  - (Opcional) POST /api/llm/questions (já existe) → retorna texto livre; manter para uso manual.
+  9. Frontend (StudyPage)
+  - Indicador de status do LLM (chama /api/llm/status).
+  - Na aba de drafts (se existir UI) mostrar difficulty e source.
+  - Filtro por dificuldade no quiz.
+  10. Testes
+  - LlmService parse: mock de resposta JSON válida/inválida.
+  - TopicBootstrapService: com LLM desativado → fallback; com LLM mockado → drafts criados.
+  - Idempotência: rodar bootstrap duas vezes não duplica.
+  11. Critérios de aceite
+  - Com LLM ativo, bootstrap gera ≥1 draft estruturado por fonte disponível.
+  - Drafts têm difficulty válido e 4 alternativas.
+  - Aprovação cria Question com difficulty preservado.
+  - Com LLM desativado, comportamento atual mantido (fallback).
+  - mvn test verde.
+#### Arquivos a alterar/criar
+  - LlmService.java — adicionar generateStructuredQuestions.
+  - QuestionDraft.java — novos campos.
+  - Question.java — difficulty, tags.
+  - QuestionDraftService.java — aceitar novos params.
+  - TopicBootstrapService.java — integrar LLM + dedup.
+  - QuestionController/QuestionDraftController — propagar campos.
+  - application.properties — novas props.
+  - StudyPage.tsx — status LLM + filtro dificuldade.
+  - Testes correspondentes.
+
+### Riscos/Edge cases
+
+- Ordem de @PostConstruct (beans podem rodar antes dos tópicos); preferir ApplicationRunner ou dependência explícita.
+- Encoding/acentuação (já houve problemas); garantir UTF-8.
+- LLM indisponível: fallback para seed manual.
+- Métricas com zero tentativas: evitar divisão por zero.
+- Volume de conteúdo manual: mitigar com geração assistida.

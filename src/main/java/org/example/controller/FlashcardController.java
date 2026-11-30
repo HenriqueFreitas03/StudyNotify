@@ -10,8 +10,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -26,18 +28,22 @@ public class FlashcardController {
     }
 
     @GetMapping
-    public List<Flashcard> list() { return service.findAll(); }
+    public List<Flashcard> list(@RequestParam(name = "topicId", required = false) Long topicId) { return service.findAll(topicId); }
 
     @GetMapping("/{id}")
     public Flashcard get(@PathVariable("id") Long id) { return service.findById(id); }
 
     @PostMapping
     public Flashcard create(@RequestBody Map<String, Object> body) {
-        String front = String.valueOf(body.getOrDefault("front", "")).trim();
+        Object frontObj = body.get("front");
+        String front = frontObj == null ? "" : String.valueOf(frontObj).trim();
         if (front.isEmpty()) throw new IllegalArgumentException("front is required");
-        String back = body.get("back") == null ? "" : String.valueOf(body.get("back"));
+        String back = asString(body.get("back"));
+        if (back == null) back = "";
+        String difficulty = asString(body.get("difficulty"));
+        List<String> tags = toStringList(body.get("tags"));
         Long topicId = parseLong(body.get("topicId"));
-        return service.create(front, back, topicId);
+        return service.create(front, back, difficulty, tags, topicId);
     }
 
     @PutMapping("/{id}")
@@ -46,15 +52,32 @@ public class FlashcardController {
         String front = body.containsKey("front") && frontObj != null ? String.valueOf(frontObj) : null;
         Object backObj = body.get("back");
         String back = body.containsKey("back") && backObj != null ? String.valueOf(backObj) : null;
+        String difficulty = body.containsKey("difficulty") && body.get("difficulty") != null ? String.valueOf(body.get("difficulty")) : null;
+        List<String> tags = body.containsKey("tags") ? toStringList(body.get("tags")) : null;
         Long topicId = body.containsKey("topicId") ? parseLong(body.get("topicId")) : null;
         Boolean clearTopic = body.containsKey("clearTopic") ? Boolean.parseBoolean(String.valueOf(body.get("clearTopic"))) : null;
-        return service.update(id, front, back, topicId, clearTopic);
+        return service.update(id, front, back, difficulty, tags, topicId, clearTopic);
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable("id") Long id) {
         service.delete(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<String> toStringList(Object obj) {
+        if (obj == null) return null;
+        if (obj instanceof List<?> list) {
+            List<String> out = new ArrayList<>();
+            for (Object o : list) out.add(String.valueOf(o));
+            return out;
+        }
+        return List.of(String.valueOf(obj));
+    }
+
+    private static String asString(Object obj) {
+        return obj == null ? null : String.valueOf(obj);
     }
 
     private static Long parseLong(Object obj) {
