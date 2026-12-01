@@ -2,6 +2,7 @@ package org.example.controller;
 
 import org.example.dto.ContentCoverage;
 import org.example.service.ContentCoverageService;
+import org.example.service.ContentEnrichmentService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -23,6 +24,9 @@ class ContentControllerTest {
 
     @MockBean
     private ContentCoverageService service;
+
+    @MockBean
+    private ContentEnrichmentService enrichmentService;
 
     @Test
     void coverage_shouldReturnOk() throws Exception {

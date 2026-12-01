@@ -476,4 +476,64 @@ Passo a passo:
 - *Roadmap.sh (Backend)* (fundamentos de banco de dados)
 - *StrataScratch* e *SQLBolt* (prática de SQL)
 - *Martin Fowler* (CQRS, patterns de persistência)
-- *System Design Primer* (replicação, sharding, consistência)
+- *System Design Primer* (replicação, sharding, consistências---
+
+## Plano de Enriquecimento de Conteudo (CCS)
+
+Objetivo: deixar todos os sumarios (curtos e longos) completos e uniformes seguindo o Content Completion Standard (CCS).
+
+### Sumarios existentes (inventario)
+- StudyContentSeedService: 44 sumarios curtos por topico (essencial, guia pratico, checklist, guia de estudo, exemplos praticos, referencias) + 4 por topico via seedReading.
+- ComprehensiveContentSeedService: 12 sumarios longos "Conteudo Abrangente - <topico>".
+- RSS/ingestao: Summary por FeedItem (titulo + texto extraido).
+
+### Secoes minimas (CCS)
+1. Visao geral
+2. Conceitos-chave
+3. Funcionamento interno
+4. Exemplo pratico
+5. Boas praticas
+6. Erros comuns / trade-offs
+7. Pontos-chave de revisao
+8. Referencias
+
+### Completude (heuristica)
+Sumario completo se tiver >= 7 secoes (##) OU >= 1500 chars com >= 4 das secoes acima.
+
+### Etapas
+1. Fase A - Auditoria e metricas (somente leitura)
+   - ContentCoverageService + DTO SummaryCompleteness
+   - GET /api/content/completeness
+2. Fase B - Servico de enriquecimento idempotente
+   - ContentEnrichmentService (enrichSummary, enrichAll, enrichTopic)
+   - ContentTemplateProvider (templates por titulo/topico)
+   - Marcador <!-- ccs:v1 --> para idempotencia
+   - POST /api/content/enrich, /api/content/enrich/{id}, /api/content/enrich/topic/{id}
+3. Fase C - Curadoria dos 44 sumarios curtos
+   - Converter "essencial/guia/checklist" para versao longa CCS
+   - Manter curtos como sub-resumos com link para "Conteudo Abrangente"
+4. Fase D - Validacao e UX
+   - Frontend: botao "Enriquecer" + badge de completude
+   - Testes: ContentEnrichmentServiceTest
+
+### Arquivos
+- service/ContentEnrichmentService.java (novo)
+- service/ContentTemplateProvider.java (novo)
+- dto/SummaryCompleteness.java (novo)
+- service/ContentCoverageService.java (alterar)
+- controller/ContentController.java (alterar)
+- frontend/src/StudyPage.tsx (alterar)
+- test/.../ContentEnrichmentServiceTest.java (novo)
+
+### Edge cases
+- Idempotencia via marcador; force=true reprocessa.
+- Nunca sobrescrever conteudo do usuario; apenas append de secoes ausentes.
+- Encoding UTF-8 (corrigir mojibake quando enriquecer, escopo opcional).
+- Enriquecimento on-demand, nao no startup automatico.
+- CLOB suporta conteudo longo.
+
+### Criterios de aceite
+- GET /api/content/completeness lista todos os sumarios com status.
+- Apos POST /api/content/enrich, 100% dos sumarios seed atingem CCS.
+- Reexecutar enrich nao duplica secoes.
+- Testes passam e builds (mvn test, npm run build) sem regressao.
