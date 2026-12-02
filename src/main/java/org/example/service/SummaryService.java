@@ -124,6 +124,11 @@ public class SummaryService {
         return repository.findByProcessingStatusIgnoreCase(status.trim());
     }
 
+    public boolean existsByTopicIdAndTitle(Long topicId, String title) {
+        if (topicId == null || title == null || title.isBlank()) return false;
+        return repository.existsByTopicIdAndTitleIgnoreCase(topicId, title.trim());
+    }
+
     private static String normalizeStatus(String status) {
         if (status == null || status.isBlank()) return "REVIEWED";
         String value = status.trim().toUpperCase();

@@ -79,4 +79,34 @@ class ContentCoverageServiceTest {
         assertFalse(coverage.gap());
         assertEquals(3, coverage.exercises());
     }
+
+    @Test
+    void missingSectionHeaders_ignoresInlineMentionsAndAccents() {
+        String content = "Visao geral e boas praticas aparecem no texto, mas sem cabecalhos.\n"
+                + "## Visão geral\n\nconteudo\n";
+        List<String> missing = ContentCoverageService.missingSectionHeaders(content);
+        assertFalse(missing.contains("Visao geral"));
+        assertTrue(missing.contains("Conceitos-chave"));
+        assertTrue(missing.contains("Referencias"));
+    }
+
+    @Test
+    void missingSectionHeaders_matchesSuffixButNotArbitraryPrefix() {
+        String content = "## Visao geralX\n\n## Erros comuns / trade-offs\n\n";
+        List<String> missing = ContentCoverageService.missingSectionHeaders(content);
+        assertTrue(missing.contains("Visao geral"), "Visao geralX nao deve contar como Visao geral");
+        assertFalse(missing.contains("Erros comuns"), "sufixo com separador deve contar");
+    }
+
+    @Test
+    void isComplete_requiresAllEightCcsHeaders() {
+        String sevenHeaders = "## Visao geral\n\n## Conceitos-chave\n\n## Funcionamento interno\n\n"
+                + "## Exemplo pratico\n\n## Boas praticas\n\n## Erros comuns\n\n## Referencias\n";
+        assertFalse(ContentCoverageService.isComplete(sevenHeaders));
+        assertFalse(ContentCoverageService.isComplete("## Alpha\n\n## Beta\n\n## Gamma\n\n## Delta\n\n"
+                + "## Epsilon\n\n## Zeta\n\n## Eta\n\n## Theta\n"));
+
+        String eightHeaders = sevenHeaders + "\n## Pontos-chave de revisao\n";
+        assertTrue(ContentCoverageService.isComplete(eightHeaders));
+    }
 }

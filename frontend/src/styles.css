@@ -27,6 +27,9 @@ main { max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
 .checklist .label { flex: 1; }
 .trigger-badge { font-size: .7rem; padding: .15rem .45rem; border-radius: 999px; background: #334155; color: var(--muted); }
 .trigger-badge.active { background: var(--danger); color: #fff; }
+.ccs-badge { font-size: .7rem; padding: .15rem .45rem; border-radius: 999px; background: #334155; color: var(--muted); white-space: nowrap; }
+.ccs-badge.ok { background: #166534; color: #dcfce7; }
+.ccs-badge.warn { background: #7c2d12; color: #ffedd5; }
 button.del { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 1rem; }
 button.del:hover { color: var(--danger); }
 .add-row { display: flex; gap: .5rem; margin-top: .75rem; flex-wrap: wrap; align-items: center; }

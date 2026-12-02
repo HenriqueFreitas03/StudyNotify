@@ -498,32 +498,40 @@ Objetivo: deixar todos os sumarios (curtos e longos) completos e uniformes segui
 8. Referencias
 
 ### Completude (heuristica)
-Sumario completo se tiver >= 7 secoes (##) OU >= 1500 chars com >= 4 das secoes acima.
+Sumario completo se possuir as 8 secoes CCS como cabecalhos (##), ignorando acentos/caixa e aceitando sufixos
+no titulo (ex.: "Erros comuns / trade-offs"). A contagem exibida na UI considera apenas secoes CCS.
 
 ### Etapas
-1. Fase A - Auditoria e metricas (somente leitura)
+- [x] 1. Fase A - Auditoria e metricas (somente leitura) - CONCLUIDA
    - ContentCoverageService + DTO SummaryCompleteness
-   - GET /api/content/completeness
-2. Fase B - Servico de enriquecimento idempotente
+     - GET /api/content/completeness
+- [x] 2. Fase B - Servico de enriquecimento idempotente - CONCLUIDA
    - ContentEnrichmentService (enrichSummary, enrichAll, enrichTopic)
    - ContentTemplateProvider (templates por titulo/topico)
    - Marcador <!-- ccs:v1 --> para idempotencia
    - POST /api/content/enrich, /api/content/enrich/{id}, /api/content/enrich/topic/{id}
-3. Fase C - Curadoria dos 44 sumarios curtos
+- [x] 3. Fase C - Curadoria dos 44 sumarios curtos - CONCLUIDA
    - Converter "essencial/guia/checklist" para versao longa CCS
    - Manter curtos como sub-resumos com link para "Conteudo Abrangente"
-4. Fase D - Validacao e UX
-   - Frontend: botao "Enriquecer" + badge de completude
-   - Testes: ContentEnrichmentServiceTest
+   - Conteudo curado por topico em ContentTemplateProvider (12 topicos) e fallback generico
+   - Enriquecimento usa secoes ausentes por cabecalho (##), garantindo 8 secoes CCS
+- [x] 4. Fase D - Validacao e UX - CONCLUIDA
+   - Frontend: botao "Enriquecer"/"Enriquecer todos"/"Reprocessar" + badge de completude
+   - Testes: ContentEnrichmentServiceTest, ContentTemplateProviderTest, ContentCoverageServiceTest
+     e ContentControllerTest
 
 ### Arquivos
-- service/ContentEnrichmentService.java (novo)
-- service/ContentTemplateProvider.java (novo)
-- dto/SummaryCompleteness.java (novo)
-- service/ContentCoverageService.java (alterar)
-- controller/ContentController.java (alterar)
-- frontend/src/StudyPage.tsx (alterar)
-- test/.../ContentEnrichmentServiceTest.java (novo)
+- service/ContentEnrichmentService.java
+- service/ContentTemplateProvider.java
+- dto/SummaryCompleteness.java
+- service/ContentCoverageService.java
+- controller/ContentController.java
+- frontend/src/StudyPage.tsx
+- frontend/src/styles.css
+- test/.../ContentEnrichmentServiceTest.java
+- test/.../ContentTemplateProviderTest.java
+- test/.../ContentCoverageServiceTest.java
+- test/.../ContentControllerTest.java
 
 ### Edge cases
 - Idempotencia via marcador; force=true reprocessa.
@@ -533,7 +541,15 @@ Sumario completo se tiver >= 7 secoes (##) OU >= 1500 chars com >= 4 das secoes 
 - CLOB suporta conteudo longo.
 
 ### Criterios de aceite
-- GET /api/content/completeness lista todos os sumarios com status.
-- Apos POST /api/content/enrich, 100% dos sumarios seed atingem CCS.
-- Reexecutar enrich nao duplica secoes.
-- Testes passam e builds (mvn test, npm run build) sem regressao.
+- [x] GET /api/content/completeness lista todos os sumarios com status.
+- [x] Apos POST /api/content/enrich, 100% dos sumarios seed atingem CCS.
+- [x] Reexecutar enrich nao duplica secoes.
+- [x] Testes passam e builds (mvn test, npm run build) sem regressao.
+
+### Validacao
+- Fase A/B verificadas: endpoints, DTO, heuristicas e testes existentes estavam consistentes.
+- Fase C: textos curados por topico, secoes por cabecalho e link de sub-resumo para o "Conteudo Abrangente".
+- Fase D: badge "CCS" e botoes de enriquecimento na aba de resumos; cobertura de testes ampliada.
+- Cobertura: ContentEnrichmentServiceTest (9), ContentTemplateProviderTest (3),
+  ContentCoverageServiceTest (5), ContentControllerTest (6) e npm run build sem erros.
+- Ultima execucao: mvn test com 107 testes, 0 falhas/0 erros; npm run build concluido.

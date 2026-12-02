@@ -10,4 +10,5 @@ public interface SummaryRepository extends JpaRepository<Summary, Long> {
     List<Summary> findBySourceUrl(String sourceUrl);
     List<Summary> findByTopicIdAndSourceUrl(Long topicId, String sourceUrl);
     List<Summary> findByProcessingStatusIgnoreCase(String status);
+    boolean existsByTopicIdAndTitleIgnoreCase(Long topicId, String title);
 }

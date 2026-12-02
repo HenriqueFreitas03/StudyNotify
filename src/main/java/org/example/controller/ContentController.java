@@ -47,9 +47,10 @@ public class ContentController {
     }
 
     @PostMapping("/enrich")
-    public ResponseEntity<Map<String, Object>> enrichAll() {
-        int count = enrichmentService.enrichAll();
-        return ResponseEntity.ok(Map.of("status", "ok", "enriched", count));
+    public ResponseEntity<Map<String, Object>> enrichAll(
+            @RequestParam(name = "force", defaultValue = "false") boolean force) {
+        int count = enrichmentService.enrichAll(force);
+        return ResponseEntity.ok(Map.of("status", "ok", "enriched", count, "force", force));
     }
 
     @PostMapping("/enrich/{summaryId}")
@@ -60,8 +61,9 @@ public class ContentController {
     }
 
     @PostMapping("/enrich/topic/{topicId}")
-    public ResponseEntity<Map<String, Object>> enrichTopic(@PathVariable("topicId") Long topicId) {
-        int count = enrichmentService.enrichTopic(topicId);
-        return ResponseEntity.ok(Map.of("status", "ok", "enriched", count));
+    public ResponseEntity<Map<String, Object>> enrichTopic(@PathVariable("topicId") Long topicId,
+                                                          @RequestParam(name = "force", defaultValue = "false") boolean force) {
+        int count = enrichmentService.enrichTopic(topicId, force);
+        return ResponseEntity.ok(Map.of("status", "ok", "enriched", count, "force", force));
     }
 }

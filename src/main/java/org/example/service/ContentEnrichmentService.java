@@ -5,11 +5,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class ContentEnrichmentService {
 
     public static final String MARKER = "<!-- ccs:v1 -->";
+    public static final String COMPREHENSIVE_PREFIX = "Conteudo Abrangente - ";
+    private static final String SUB_SUMMARY_HINT = "Versao completa em";
 
     private final SummaryService summaryService;
     private final ContentTemplateProvider templateProvider;
@@ -22,62 +25,86 @@ public class ContentEnrichmentService {
     @Transactional
     public Summary enrichSummary(Long summaryId, boolean force) {
         Summary s = summaryService.findById(summaryId);
-        String content = s.getContent() == null ? "" : s.getContent();
+        String original = s.getContent() == null ? "" : s.getContent();
         String topicName = s.getTopic() == null ? "Geral" : s.getTopic().getName();
 
-        if (!force && content.contains(MARKER)) {
-            return s;
-        }
-        if (force) {
-            content = content.replace(MARKER, "").trim();
-        }
+        boolean marked = original.contains(MARKER);
+        String content = marked ? original.replace(MARKER, "").trim() : original;
 
-        List<String> missing = ContentCoverageService.missingSections(content);
-        if (missing.isEmpty() && !force) {
-            if (!content.contains(MARKER)) {
-                String stamped = content + "\n\n" + MARKER + "\n";
-                return summaryService.update(s.getId(), null, stamped, null, false);
-            }
+        // Fase C: acrescenta apenas secoes que ainda nao possuem cabecalho "## ",
+        // mantendo o texto original como sub-resumo e usando conteudo curado por topico.
+        List<String> missing = ContentCoverageService.missingSectionHeaders(content);
+        String link = content.contains(SUB_SUMMARY_HINT) ? null : subSummaryLink(s, topicName);
+
+        if (!force && marked && missing.isEmpty() && link == null) {
             return s;
         }
 
         StringBuilder sb = new StringBuilder(content.trim());
-        if (!sb.isEmpty()) sb.append("\n\n");
-        for (String section : missing) {
-            sb.append("## ").append(section).append("\n\n");
-            sb.append(templateProvider.sectionText(topicName, section)).append("\n\n");
+        if (link != null) {
+            if (!sb.isEmpty()) sb.append("\n\n");
+            sb.append(link);
         }
+        for (String section : missing) {
+            if (!sb.isEmpty()) sb.append("\n\n");
+            sb.append("## ").append(section).append("\n\n");
+            sb.append(templateProvider.sectionText(topicName, section));
+        }
+        if (!sb.isEmpty()) sb.append("\n\n");
         sb.append(MARKER).append("\n");
-        return summaryService.update(s.getId(), null, sb.toString(), null, false);
+
+        String enriched = sb.toString();
+        if (!force && enriched.equals(original)) {
+            return s;
+        }
+        return summaryService.update(s.getId(), null, enriched, null, false);
+    }
+
+    private String subSummaryLink(Summary s, String topicName) {
+        if (s.getTopic() == null || s.getTopic().getId() == null) return null;
+        if (s.getTitle() != null && s.getTitle().startsWith(COMPREHENSIVE_PREFIX)) return null;
+
+        String target = COMPREHENSIVE_PREFIX + topicName;
+        if (!summaryService.existsByTopicIdAndTitle(s.getTopic().getId(), target)) return null;
+
+        String title = s.getTitle() == null ? "resumo" : s.getTitle();
+        return "> Sub-resumo de \"" + title + "\". " + SUB_SUMMARY_HINT + " \"" + target + "\".";
     }
 
     @Transactional
     public int enrichTopic(Long topicId) {
+        return enrichTopic(topicId, false);
+    }
+
+    @Transactional
+    public int enrichTopic(Long topicId, boolean force) {
         int count = 0;
         for (Summary s : nullSafe(summaryService.findAll(topicId))) {
             String before = s.getContent();
-            Summary updated = enrichSummary(s.getId(), false);
-            if (updated != null && !java.util.Objects.equals(before, updated.getContent())) count++;
+            Summary updated = enrichSummary(s.getId(), force);
+            if (updated != null && !Objects.equals(before, updated.getContent())) count++;
         }
         return count;
     }
 
     @Transactional
     public int enrichAll() {
+        return enrichAll(false);
+    }
+
+    @Transactional
+    public int enrichAll(boolean force) {
         int count = 0;
         for (Summary s : nullSafe(summaryService.findAll())) {
             String before = s.getContent();
-            Summary updated = enrichSummary(s.getId(), false);
-            if (updated != null && !java.util.Objects.equals(before, updated.getContent())) count++;
+            Summary updated = enrichSummary(s.getId(), force);
+            if (updated != null && !Objects.equals(before, updated.getContent())) count++;
         }
         return count;
     }
 
     public boolean isComplete(String content) {
-        int sections = ContentCoverageService.countSections(content);
-        List<String> missing = ContentCoverageService.missingSections(content);
-        String c = content == null ? "" : content;
-        return sections >= 7 || (c.length() >= 1500 && missing.size() <= 4);
+        return ContentCoverageService.isComplete(content);
     }
 
     private static List<Summary> nullSafe(List<Summary> list) {

@@ -11,6 +11,10 @@ interface AnswerResult { correct: boolean; chosen: number; correctAnswer: number
 interface TopicMetrics { topicId: number | null; topicName: string; totalQuestions: number; answeredQuestions: number; correctAnswers: number; accuracyPercent: number; }
 interface QuestionMetrics { totalQuestions: number; answeredQuestions: number; correctAnswers: number; accuracyPercent: number; byTopic: TopicMetrics[]; }
 interface Summary { id: number; title: string; content?: string; topic?: { id: number; name: string } | null; }
+interface SummaryCompleteness {
+  id: number; topicId: number | null; topicName: string; title: string;
+  sections: number; charCount: number; complete: boolean; missingSections: string[];
+}
 interface Flashcard { id: number; front: string; back?: string; topic?: { id: number; name: string } | null; }
 interface StudyDocument { id: number; filename: string; contentType?: string; extractedText?: string; topic?: { id: number; name: string } | null; }
 interface StudyNote { id: number; title: string; content?: string; topic?: { id: number; name: string } | null; }
@@ -36,9 +40,12 @@ export default function StudyPage() {
 
   // summaries
   const [summaries, setSummaries] = useState<Summary[]>([]);
+  const [completeness, setCompleteness] = useState<SummaryCompleteness[]>([]);
   const [summaryId, setSummaryId] = useState<number | null>(null);
   const [newSummaryTitle, setNewSummaryTitle] = useState('');
   const [newSummaryContent, setNewSummaryContent] = useState('');
+  const [enriching, setEnriching] = useState(false);
+  const [enrichError, setEnrichError] = useState('');
 
   // flashcards
   const [flashcards, setFlashcards] = useState<Flashcard[]>([]);
@@ -101,6 +108,9 @@ export default function StudyPage() {
       if (summaryId === null || !data.some((s) => s.id === summaryId)) setSummaryId(data[0].id);
     } catch { /* ignore */ }
   }
+  async function loadCompleteness() {
+    try { setCompleteness(await api<SummaryCompleteness[]>('/api/content/completeness')); } catch { /* ignore */ }
+  }
   async function loadFlashcards() { try { setFlashcards(await api<Flashcard[]>('/api/flashcards')); } catch { /* ignore */ } }
   async function loadExercises() { try { setExercises(await api<Exercise[]>('/api/exercises')); } catch { /* ignore */ } }
   async function loadDocuments() { try { setDocuments(await api<StudyDocument[]>('/api/documents')); } catch { /* ignore */ } }
@@ -108,7 +118,7 @@ export default function StudyPage() {
   async function loadSessions() { try { setSessions(await api<StudySession[]>('/api/study-sessions')); } catch { /* ignore */ } }
 
   useEffect(() => {
-    loadTopics(); loadQuiz(); loadMetrics(); loadSummaries(); loadFlashcards(); loadDocuments(); loadNotes(); loadSessions(); loadExercises();
+    loadTopics(); loadQuiz(); loadMetrics(); loadSummaries(); loadCompleteness(); loadFlashcards(); loadDocuments(); loadNotes(); loadSessions(); loadExercises();
     try { api<{ enabled: boolean }>('/api/llm/status').then((r) => setLlmStatus(r.enabled)).catch(() => setLlmStatus(null)); } catch { /* ignore */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -175,10 +185,33 @@ export default function StudyPage() {
       await api('/api/summaries', { method: 'POST', body: JSON.stringify({ title, content: newSummaryContent }) });
       setNewSummaryTitle(''); setNewSummaryContent('');
       await loadSummaries();
+      await loadCompleteness();
     } catch { /* ignore */ }
   }
   async function deleteSummary(id: number) {
-    try { await api(`/api/summaries/${id}`, { method: 'DELETE' }); if (summaryId === id) { setSummaryId(null); setDocText(''); setSelectedDocTitle(''); } await loadSummaries(); } catch { /* ignore */ }
+    try { await api(`/api/summaries/${id}`, { method: 'DELETE' }); if (summaryId === id) { setSummaryId(null); setDocText(''); setSelectedDocTitle(''); } await loadSummaries(); await loadCompleteness(); } catch { /* ignore */ }
+  }
+  async function enrichAll(force = false) {
+    setEnriching(true);
+    setEnrichError('');
+    try {
+      await api(`/api/content/enrich${force ? '?force=true' : ''}`, { method: 'POST' });
+      await loadSummaries();
+      await loadCompleteness();
+    } catch {
+      setEnrichError('Falha ao enriquecer os resumos. Tente novamente.');
+    } finally { setEnriching(false); }
+  }
+  async function enrichSummary(id: number) {
+    setEnriching(true);
+    setEnrichError('');
+    try {
+      await api(`/api/content/enrich/${id}`, { method: 'POST' });
+      await loadSummaries();
+      await loadCompleteness();
+    } catch {
+      setEnrichError('Falha ao enriquecer o resumo selecionado.');
+    } finally { setEnriching(false); }
   }
 
   async function createFlashcard() {
@@ -238,6 +271,8 @@ export default function StudyPage() {
 
   const mm = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
   const ss = String(secondsLeft % 60).padStart(2, '0');
+  const completenessById = new Map(completeness.map((c) => [c.id, c]));
+  const completeCount = completeness.filter((c) => c.complete).length;
 
   return (
     <div>
@@ -313,17 +348,48 @@ export default function StudyPage() {
       {tab === 'summaries' && (
         <div className="card">
           <h2>Resumos de Conteúdo</h2>
+          <div className="add-row" style={{ flexWrap: 'wrap' }}>
+            <span className="status">Completos (CCS): {completeCount}/{completeness.length}</span>
+            <button onClick={() => enrichAll()} disabled={enriching}>{enriching ? 'Enriquecendo...' : 'Enriquecer todos'}</button>
+            <button onClick={() => enrichAll(true)} disabled={enriching}>Reprocessar</button>
+            {enrichError && <span className="status" style={{ color: '#f87171' }}>{enrichError}</span>}
+          </div>
           <div className="add-row" style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
             <ul style={{ listStyle: 'none', padding: 0, margin: 0, minWidth: 220 }}>
-              {summaries.map((s) => (
-                <li key={s.id} style={{ margin: '.25rem 0', display: 'flex', gap: '.35rem' }}>
-                  <button onClick={() => { setSummaryId(s.id); setTab('documents'); setDocText(s.content || ''); setSelectedDocTitle(s.title); }} style={{ textAlign: 'left', flex: 1 }}>{s.topic?.name || 'Geral'} — {s.title}</button>
-                  <button className="del" onClick={() => deleteSummary(s.id)}>✕</button>
-                </li>
-              ))}
+              {summaries.map((s) => {
+                const c = completenessById.get(s.id);
+                return (
+                  <li key={s.id} style={{ margin: '.25rem 0', display: 'flex', gap: '.35rem', alignItems: 'center' }}>
+                    <button onClick={() => { setSummaryId(s.id); setTab('documents'); setDocText(s.content || ''); setSelectedDocTitle(s.title); }} style={{ textAlign: 'left', flex: 1 }}>{s.topic?.name || 'Geral'} — {s.title}</button>
+                    <span
+                      className={`ccs-badge ${c?.complete ? 'ok' : 'warn'}`}
+                      title={c ? (c.complete ? 'Sumário completo (CCS)' : `Seções: ${c.sections}. Faltam: ${c.missingSections.join(', ') || 'nenhuma'}`) : 'Completude não carregada'}
+                    >
+                      {c ? (c.complete ? 'CCS' : `${c.sections}/8`) : '...'}
+                    </span>
+                    <button className="del" onClick={() => deleteSummary(s.id)}>✕</button>
+                  </li>
+                );
+              })}
             </ul>
             <div style={{ flex: 1, minWidth: 260 }}>
-              {summary && (<><h3>{summary.title}</h3><p className="status">{summary.content}</p></>)}
+              {summary && (
+                <>
+                  <h3>{summary.title}</h3>
+                  <div className="add-row" style={{ marginTop: 0 }}>
+                    <button onClick={() => enrichSummary(summary.id)} disabled={enriching}>{enriching ? 'Enriquecendo...' : 'Enriquecer'}</button>
+                    {(() => {
+                      const c = completenessById.get(summary.id);
+                      return c ? (
+                        <span className={`ccs-badge ${c.complete ? 'ok' : 'warn'}`}>
+                          {c.complete ? 'CCS completo' : `${c.sections}/8 seções`}
+                        </span>
+                      ) : null;
+                    })()}
+                  </div>
+                  <p className="status" style={{ whiteSpace: 'pre-wrap' }}>{summary.content}</p>
+                </>
+              )}
             </div>
           </div>
           <div className="add-row" style={{ marginTop: '1rem', flexWrap: 'wrap' }}>

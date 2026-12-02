@@ -11,9 +11,13 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
 
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(ContentController.class)
@@ -39,6 +43,37 @@ class ContentControllerTest {
     void gaps_shouldReturnOk() throws Exception {
         when(service.topGaps(anyInt())).thenReturn(List.of());
         mockMvc.perform(get("/api/content/gaps"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void completeness_shouldReturnOk() throws Exception {
+        when(service.summaryCompleteness()).thenReturn(List.of());
+        mockMvc.perform(get("/api/content/completeness"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void enrichAll_shouldReturnEnrichedCount() throws Exception {
+        when(enrichmentService.enrichAll(anyBoolean())).thenReturn(3);
+        mockMvc.perform(post("/api/content/enrich"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ok"))
+                .andExpect(jsonPath("$.enriched").value(3));
+    }
+
+    @Test
+    void enrichAll_withForce_shouldReturnForceFlag() throws Exception {
+        when(enrichmentService.enrichAll(true)).thenReturn(1);
+        mockMvc.perform(post("/api/content/enrich").param("force", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.force").value(true));
+    }
+
+    @Test
+    void enrichOne_shouldReturnOk() throws Exception {
+        when(enrichmentService.enrichSummary(anyLong(), anyBoolean())).thenReturn(null);
+        mockMvc.perform(post("/api/content/enrich/1"))
                 .andExpect(status().isOk());
     }
 }

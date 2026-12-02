@@ -8,10 +8,13 @@ import org.example.entity.Summary;
 import org.example.entity.Topic;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -110,13 +113,14 @@ public class ContentCoverageService {
         return new ArrayList<>(sorted.subList(0, limit));
     }
 
+    @Transactional(readOnly = true)
     public List<SummaryCompleteness> summaryCompleteness() {
         List<SummaryCompleteness> result = new ArrayList<>();
         for (Summary s : nullSafe(summaryService.findAll())) {
             String content = s.getContent() == null ? "" : s.getContent();
-            int sections = countSections(content);
-            List<String> missing = missingSections(content);
-            boolean complete = sections >= 7 || (content.length() >= 1500 && missing.size() <= 4);
+            List<String> missing = missingSectionHeaders(content);
+            int sections = CCS_SECTIONS.size() - missing.size();
+            boolean complete = missing.isEmpty();
             Long topicId = s.getTopic() == null ? null : s.getTopic().getId();
             String topicName = s.getTopic() == null ? "Geral" : s.getTopic().getName();
             result.add(new SummaryCompleteness(s.getId(), topicId, topicName, s.getTitle(),
@@ -125,6 +129,14 @@ public class ContentCoverageService {
         result.sort(Comparator.comparing((SummaryCompleteness c) -> c.complete())
                 .thenComparingInt(SummaryCompleteness::sections));
         return result;
+    }
+
+    /**
+     * Um sumario e CCS-completo quando possui as 8 secoes CCS como cabecalhos "## ".
+     * A comparacao ignora acentos/caixa e aceita titulos com sufixo (ex.: "Erros comuns / trade-offs").
+     */
+    public static boolean isComplete(String content) {
+        return missingSectionHeaders(content).isEmpty();
     }
 
     public static int countSections(String content) {
@@ -136,11 +148,49 @@ public class ContentCoverageService {
         return count;
     }
 
+    /**
+     * Secoes CCS ausentes considerando o texto inteiro (heuristica de completude).
+     * A comparacao ignora acentos e caixa para tolerar variacoes de escrita.
+     */
     public static List<String> missingSections(String content) {
-        String lower = content == null ? "" : content.toLowerCase(Locale.ROOT);
+        String normalized = normalize(content);
         return CCS_SECTIONS.stream()
-                .filter(sec -> !lower.contains(sec.toLowerCase(Locale.ROOT)))
+                .filter(sec -> !normalized.contains(normalize(sec)))
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * Secoes CCS que ainda nao possuem um cabecalho "## <secao>".
+     * Usada pelo enriquecimento para acrescentar apenas secoes realmente ausentes.
+     */
+    public static List<String> missingSectionHeaders(String content) {
+        Set<String> headers = new HashSet<>();
+        if (content != null) {
+            for (String line : content.split("\\r?\\n")) {
+                String trimmed = line.trim();
+                if (trimmed.startsWith("## ")) {
+                    headers.add(normalize(trimmed.substring(3)));
+                }
+            }
+        }
+        return CCS_SECTIONS.stream()
+                .filter(sec -> headers.stream().noneMatch(h -> headerMatches(h, sec)))
+                .collect(Collectors.toList());
+    }
+
+    private static boolean headerMatches(String header, String section) {
+        String normalizedSection = normalize(section);
+        return header.equals(normalizedSection)
+                || header.startsWith(normalizedSection + " ")
+                || header.startsWith(normalizedSection + ":")
+                || header.startsWith(normalizedSection + "/")
+                || header.startsWith(normalizedSection + " -");
+    }
+
+    private static String normalize(String value) {
+        if (value == null) return "";
+        String decomposed = Normalizer.normalize(value, Normalizer.Form.NFD);
+        return decomposed.replaceAll("\\p{M}", "").trim().toLowerCase(Locale.ROOT);
     }
 
     private static <T> List<T> nullSafe(List<T> list) {
