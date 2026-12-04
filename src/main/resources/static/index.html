@@ -2,16 +2,85 @@
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#161e29">
     <title>StudyNotify</title>
     <style>
-        body { font-family: system-ui, sans-serif; margin: 3rem auto; max-width: 46rem; line-height: 1.5; }
-        code { background: #f1f5f9; padding: 0.1rem 0.3rem; border-radius: 0.25rem; }
+        @import url("https://fonts.googleapis.com/css2?family=VT323&family=JetBrains+Mono:wght@400;700&display=swap");
+        :root {
+            --green: #33ff00;
+            --amber: #ffb000;
+            --beige: #d2b48c;
+            --accent: #999999;
+            --offwhite: #e8e0d0;
+            --surface: #222b37;
+            --border: rgba(153, 153, 153, .3);
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100dvh;
+            display: grid;
+            place-items: center;
+            padding: 2rem;
+            font-family: "VT323", "Courier New", monospace;
+            font-size: 1.15rem;
+            color: var(--offwhite);
+            background: radial-gradient(circle at 12% -10%, rgba(51, 255, 0, .08), transparent 45%),
+                        linear-gradient(180deg, #19222e, #121822);
+        }
+        body::after {
+            content: "";
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            background: repeating-linear-gradient(to bottom, rgba(0,0,0,.18) 0 1px, transparent 1px 3px);
+        }
+        main {
+            position: relative;
+            max-width: 46rem;
+            padding: 2rem;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: var(--surface);
+            box-shadow: 0 2px 12px rgba(0, 0, 0, .45);
+        }
+        h1 {
+            margin: 0 0 .25rem;
+            font-size: 2.5rem;
+            letter-spacing: .08em;
+            color: var(--green);
+            text-shadow: 0 0 12px rgba(51, 255, 0, .45);
+        }
+        .eyebrow {
+            font-family: "JetBrains Mono", monospace;
+            font-size: .8rem;
+            letter-spacing: .12em;
+            text-transform: uppercase;
+            color: var(--amber);
+            margin: 0 0 1rem;
+        }
+        p { line-height: 1.6; margin: 0 0 .75rem; }
+        code {
+            font-family: "JetBrains Mono", monospace;
+            font-size: .82rem;
+            padding: .1rem .35rem;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            background: #121822;
+            color: var(--beige);
+        }
+        a { color: var(--green); }
+        .muted { color: var(--accent); font-size: .9rem; }
     </style>
 </head>
 <body>
-<h1>StudyNotify</h1>
-<p>A API está ativa. A interface React ainda não foi compilada neste ambiente.</p>
-<p>Para abrir a aplicação completa, execute <code>npm install &amp;&amp; npm run dev</code> em <code>frontend/</code> e acesse <a href="http://localhost:5173">http://localhost:5173</a>.</p>
-<p>Depois de compilar com <code>npm run build</code>, esta página passa a exibir o painel automaticamente.</p>
+<main>
+    <p class="eyebrow">// sistema local de estudos</p>
+    <h1>StudyNotify</h1>
+    <p>A API está ativa, mas a interface React ainda não foi compilada neste ambiente.</p>
+    <p>Para abrir a aplicação completa, execute <code>npm install</code> e <code>npm run dev</code> em <code>frontend/</code> e acesse <a href="http://localhost:5173">http://localhost:5173</a>.</p>
+    <p class="muted">Depois de compilar com <code>npm run build</code>, sirva a pasta <code>dist</code> para exibir o painel.</p>
+</main>
 </body>
 </html>

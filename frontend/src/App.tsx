@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import StudyPage from './StudyPage';
+import Badge from './components/Badge';
+import Button from './components/Button';
+import Card from './components/Card';
+import EmptyState from './components/EmptyState';
+import Stat from './components/Stat';
+import { IconBolt, IconPlus, IconX } from './components/icons';
 
 interface ChecklistItem {
   id: number;
@@ -158,18 +164,28 @@ export default function App() {
   }
 
   useEffect(() => {
-     loadChecklist();
-     loadEmailConfig();
-     loadNotifConfig();
-     loadProfile();
-     loadDashboard();
-     loadTopics();
+    loadChecklist();
+    loadEmailConfig();
+    loadNotifConfig();
+    loadProfile();
+    loadDashboard();
+    loadTopics();
 
     const es = new EventSource('/api/notifications/stream');
-    es.onopen = () => { setConn(true); setConnText('conectado'); };
-    es.onerror = () => { setConn(false); setConnText('reconectando...'); };
+    es.onopen = () => {
+      setConn(true);
+      setConnText('conectado');
+    };
+    es.onerror = () => {
+      setConn(false);
+      setConnText('reconectando...');
+    };
     es.addEventListener('notification', (e: MessageEvent) => {
-      try { setNotif(JSON.parse(e.data)); } catch { setNotif({ title: 'Notificação', message: e.data }); }
+      try {
+        setNotif(JSON.parse(e.data));
+      } catch {
+        setNotif({ title: 'Notificação', message: e.data });
+      }
     });
     es.addEventListener('dismiss', () => setNotif(null));
     return () => es.close();
@@ -194,19 +210,27 @@ export default function App() {
     if (!label) return;
     await api('/api/checklist', {
       method: 'POST',
-      body: JSON.stringify({ label, trigger: newTrigger, notificationTime: newTime, notificationEnabled: newNotify }),
+      body: JSON.stringify({
+        label,
+        trigger: newTrigger,
+        notificationTime: newTime,
+        notificationEnabled: newNotify,
+      }),
     });
     setNewLabel('');
     setNewTrigger(false);
     setNewTime('');
     setNewNotify(true);
-     await loadChecklist();
-     await loadDashboard();
+    await loadChecklist();
+    await loadDashboard();
   }
 
   async function toggleEmail(enabled: boolean) {
     try {
-      const cfg = await api<EmailConfig>('/api/email-config/toggle', { method: 'POST', body: JSON.stringify({ enabled }) });
+      const cfg = await api<EmailConfig>('/api/email-config/toggle', {
+        method: 'POST',
+        body: JSON.stringify({ enabled }),
+      });
       setEmailCfg(cfg);
       setEmailStatus(cfg.enabled ? `Ativo → ${cfg.email}` : 'Inativo');
     } catch {
@@ -216,7 +240,10 @@ export default function App() {
   }
   async function toggleNotif(enabled: boolean) {
     try {
-      const cfg = await api<NotifConfig>('/api/notification-config/toggle', { method: 'POST', body: JSON.stringify({ enabled }) });
+      const cfg = await api<NotifConfig>('/api/notification-config/toggle', {
+        method: 'POST',
+        body: JSON.stringify({ enabled }),
+      });
       setNotifCfg(cfg);
       setNotifStatus(cfg.enabled ? 'Ativo' + (cfg.time ? ' → ' + cfg.time : '') : 'Inativo');
     } catch {
@@ -226,7 +253,10 @@ export default function App() {
   }
   async function saveNotifTime() {
     try {
-      const cfg = await api<NotifConfig>('/api/notification-config/time', { method: 'POST', body: JSON.stringify({ time: notifCfg.time }) });
+      const cfg = await api<NotifConfig>('/api/notification-config/time', {
+        method: 'POST',
+        body: JSON.stringify({ time: notifCfg.time }),
+      });
       setNotifCfg(cfg);
       setNotifStatus(cfg.enabled ? 'Ativo' + (cfg.time ? ' → ' + cfg.time : '') : 'Inativo');
     } catch {
@@ -234,122 +264,386 @@ export default function App() {
     }
   }
 
+  const displayName = dashboard?.profileName || profile?.name || 'Henrique';
+  const studyTime = dashboard?.studyTimeMinutes ?? 0;
+  const checklistCompleted = dashboard?.checklistCompleted ?? 0;
+  const checklistTotal = dashboard?.checklistTotal ?? 0;
+
   return (
     <>
-      <header>
-        <h1>StudyNotify</h1>
-        <p>Olá, {profile?.name || 'Henrique'} — notificações periódicas desativadas apenas ao marcar a tarefa da checklist.</p>
-        <div className="add-row" style={{ marginTop: '.5rem' }}>
-          <button onClick={() => setView('dashboard')}>Dashboard</button>
-          <button onClick={() => setView('study')}>Estudos</button>
+      <header className="app-header">
+        <div className="app-header__inner">
+          <div className="brand">
+            <span className="brand__led" aria-hidden="true" />
+            <h1 className="brand__title">StudyNotify</h1>
+          </div>
+          <nav className="app-nav" aria-label="Navegação principal">
+            <button
+              type="button"
+              className="nav-btn"
+              aria-current={view === 'dashboard' ? 'page' : undefined}
+              onClick={() => setView('dashboard')}
+            >
+              Dashboard
+            </button>
+            <button
+              type="button"
+              className="nav-btn"
+              aria-current={view === 'study' ? 'page' : undefined}
+              onClick={() => setView('study')}
+            >
+              Estudos
+            </button>
+          </nav>
+          <span className="conn-badge">
+            <span className={`conn ${conn ? '' : 'off'}`} aria-hidden="true" />
+            <span>{connText}</span>
+          </span>
         </div>
       </header>
-      <main>
-        {view === 'study' ? <StudyPage /> : (
-        <>
-        <div className="card">
-          <h2>Dashboard</h2>
-          <div className="add-row" style={{ flexWrap: 'wrap' }}>
-            <span className="status">Olá, {dashboard?.profileName || profile?.name || 'Henrique'}</span>
-            <span className="status">Tópicos: {dashboard?.topicsCount ?? 0}</span>
-            <span className="status">Checklist: {dashboard?.checklistCompleted ?? 0}/{dashboard?.checklistTotal ?? 0}</span>
-            <span className="status">Questões: {dashboard?.questionsAnswered ?? 0} (acerto {dashboard?.accuracyPercent ?? 0}%)</span>
-            <span className="status">Tempo estudado: {dashboard?.studyTimeMinutes ?? 0} min</span>
-          </div>
-        </div>
-        <div className="card">
-          <h2>Tópicos / Matérias</h2>
-          <ul className="checklist">
-            {topics.map((t) => (
-              <li key={t.id}>
-                <span className="label" style={{ color: t.color || undefined }}>{t.name}</span>
-                {t.description && <span className="status" style={{ marginLeft: '.5rem' }}>{t.description}</span>}
-                <button className="del" onClick={() => deleteTopic(t.id)}>&#10005;</button>
-              </li>
-            ))}
-          </ul>
-          <div className="add-row">
-            <input value={newTopicName} onChange={(e) => setNewTopicName(e.target.value)} placeholder="Novo tópico..." />
-            <button onClick={addTopic}>Adicionar</button>
-          </div>
-        </div>
 
-        <div className="card">
-          <h2>Perfil</h2>
-          <div className="add-row">
-            <input value={profileName} onChange={(e) => setProfileName(e.target.value)} placeholder="Nome" />
-            <input value={profileEmail} onChange={(e) => setProfileEmail(e.target.value)} placeholder="Email" />
-            <button onClick={saveProfile}>Salvar</button>
-          </div>
-        </div>
-        <div className="card">
-          <h2>Checklist de estudo <span className="status"><span className={`conn ${conn ? '' : 'off'}`}></span>{connText}</span></h2>
-          <ul className="checklist">
-            {items.map((item) => (
-              <li key={item.id}>
-                <input type="checkbox" checked={item.completed} onChange={() => toggleItem(item.id)} />
-                <span className="label">{item.label}</span>
-                {item.trigger && <span className="trigger-badge active">gatilho</span>}
-                <span style={{ display: 'flex', alignItems: 'center', gap: '.35rem' }}>
-                  <input type="checkbox" checked={item.notificationEnabled !== false} title="Ativar notificação"
-                    onChange={(e) => updateItemNotif(item.id, { enabled: e.target.checked })} />
-                  <input type="time" value={item.notificationTime || ''} title="Horário da notificação"
-                    onChange={(e) => updateItemNotif(item.id, { time: e.target.value })} />
+      <main className="app-main">
+        {view === 'study' ? (
+          <StudyPage />
+        ) : (
+          <div className="page-stack">
+            <section className="hero">
+              <div className="hero__copy">
+                <span className="hero__eyebrow">// sessão de estudo</span>
+                <h2 className="hero__title">Olá, {displayName}</h2>
+                <p className="hero__sub">
+                  Suas notificações periódicas só desativam quando a tarefa gatilho da checklist
+                  é marcada.
+                </p>
+              </div>
+              <div className="hero__panel">
+                <span className="hero__label">Tempo estudado</span>
+                <span className="hero__metric mono">
+                  {studyTime}
+                  <small>min</small>
                 </span>
-                <button className="del" onClick={() => deleteItem(item.id)}>×</button>
-              </li>
-            ))}
-          </ul>
-          <div className="add-row">
-            <input value={newLabel} onChange={(e) => setNewLabel(e.target.value)} placeholder="Nova tarefa..." />
-            <label><input type="checkbox" checked={newTrigger} onChange={(e) => setNewTrigger(e.target.checked)} /> gatilho</label>
-            <input type="time" value={newTime} onChange={(e) => setNewTime(e.target.value)} title="Horário da notificação" />
-            <label><input type="checkbox" checked={newNotify} onChange={(e) => setNewNotify(e.target.checked)} /> notificar</label>
-            <button onClick={addItem}>Adicionar</button>
-          </div>
-        </div>
+                <span className="hero__hint">
+                  Checklist concluída: {checklistCompleted}/{checklistTotal}
+                </span>
+              </div>
+            </section>
 
-        <div className="card">
-          <h2>Notificações do site</h2>
-          <div className="notif-settings">
-            <label style={{ display: 'flex', alignItems: 'center', gap: '.5rem', cursor: 'pointer' }}>
-              <input type="checkbox" checked={notifCfg.enabled} onChange={(e) => toggleNotif(e.target.checked)} />
-              <span>Ativar notificações</span>
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: '.5rem' }}>
-              <span className="status">Horário global:</span>
-              <input type="time" value={notifCfg.time || ''} onChange={(e) => setNotifCfg({ ...notifCfg, time: e.target.value })} />
-              <button onClick={saveNotifTime}>Salvar</button>
-            </label>
-          </div>
-          <p className="status" style={{ marginTop: '.5rem' }}>{notifStatus}</p>
-        </div>
+            <section className="stat-grid" aria-label="Resumo do progresso">
+              <Stat
+                wide
+                tone="primary"
+                label="Precisão"
+                value={`${dashboard?.accuracyPercent ?? 0}%`}
+                meta={`${dashboard?.correctAnswers ?? 0} de ${
+                  dashboard?.questionsAnswered ?? 0
+                } questões corretas`}
+              />
+              <Stat label="Tópicos" value={dashboard?.topicsCount ?? 0} meta="matérias" />
+              <Stat
+                label="Checklist"
+                value={`${checklistCompleted}/${checklistTotal}`}
+                meta="tarefas concluídas"
+              />
+              <Stat
+                wide
+                tone="amber"
+                label="Questões respondidas"
+                value={dashboard?.questionsAnswered ?? 0}
+                meta={
+                  <>
+                    acerto de {dashboard?.accuracyPercent ?? 0}% (
+                    {dashboard?.correctAnswers ?? 0} certas)
+                  </>
+                }
+              />
+              <Stat
+                wide
+                label="Tempo estudado"
+                value={
+                  <>
+                    {studyTime}
+                    <small>min</small>
+                  </>
+                }
+                meta="registrado no pomodoro"
+              />
+            </section>
 
-        <div className="card">
-          <h2>Notificações por Email</h2>
-          <p className="status">Configure seu email no application.properties (studynotify.email.to).</p>
-          <div className="add-row" style={{ marginTop: '1rem', alignItems: 'center' }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: '.5rem', cursor: 'pointer', fontSize: '.95rem' }}>
-              <input type="checkbox" checked={emailCfg.enabled} onChange={(e) => toggleEmail(e.target.checked)} />
-              <span>Ativar notificações por email</span>
-            </label>
-          </div>
-          <p className="status" style={{ marginTop: '.5rem', color: emailCfg.enabled ? '#22c55e' : '#ef4444' }}>{emailStatus}</p>
-        </div>
+            <div className="dashboard-grid">
+              <div className="column">
+                <Card accent>
+                  <div className="card__head">
+                    <h2 className="card__title">Checklist de estudo</h2>
+                    <Badge tone={conn ? 'success' : 'danger'}>{connText}</Badge>
+                  </div>
 
-        <div className="card">
-          <h2>Como funciona</h2>
-          <p className="status">
-            Uma notificação aparece de tempos em tempos. Ela não pode ser fechada manualmente:
-            só desaparece quando você marca a tarefa marcada como <em>gatilho</em> na checklist.
-          </p>
-        </div>
-        </>
+                  {items.length === 0 ? (
+                    <EmptyState
+                      title="Nenhuma tarefa na checklist"
+                      description="Adicione a primeira tarefa abaixo para começar a acompanhar seus estudos."
+                    />
+                  ) : (
+                    <ul className="checklist">
+                      {items.map((item) => (
+                        <li key={item.id} className="checklist__item">
+                          <label className="check">
+                            <input
+                              type="checkbox"
+                              checked={item.completed}
+                              onChange={() => toggleItem(item.id)}
+                            />
+                            <span
+                              className={`checklist__label ${
+                                item.completed ? 'is-done' : ''
+                              }`}
+                            >
+                              {item.label}
+                            </span>
+                          </label>
+                          {item.trigger && (
+                            <Badge tone="danger">
+                              <IconBolt size={12} /> gatilho
+                            </Badge>
+                          )}
+                          <span className="checklist__notif">
+                            <label className="check" title="Ativar notificação">
+                              <input
+                                type="checkbox"
+                                checked={item.notificationEnabled !== false}
+                                onChange={(e) =>
+                                  updateItemNotif(item.id, { enabled: e.target.checked })
+                                }
+                              />
+                              <span className="muted small">notificar</span>
+                            </label>
+                            <input
+                              className="input input--time"
+                              type="time"
+                              value={item.notificationTime || ''}
+                              title="Horário da notificação"
+                              onChange={(e) =>
+                                updateItemNotif(item.id, { time: e.target.value })
+                              }
+                            />
+                          </span>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="btn--icon"
+                            onClick={() => deleteItem(item.id)}
+                            aria-label={`Remover ${item.label}`}
+                          >
+                            <IconX size={16} />
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  <div className="form-row">
+                    <input
+                      className="input"
+                      value={newLabel}
+                      onChange={(e) => setNewLabel(e.target.value)}
+                      placeholder="Nova tarefa..."
+                    />
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={newTrigger}
+                        onChange={(e) => setNewTrigger(e.target.checked)}
+                      />
+                      gatilho
+                    </label>
+                    <input
+                      className="input input--time"
+                      type="time"
+                      value={newTime}
+                      onChange={(e) => setNewTime(e.target.value)}
+                      title="Horário da notificação"
+                    />
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={newNotify}
+                        onChange={(e) => setNewNotify(e.target.checked)}
+                      />
+                      notificar
+                    </label>
+                    <Button onClick={addItem}>
+                      <IconPlus size={16} /> Adicionar
+                    </Button>
+                  </div>
+                </Card>
+
+                <Card>
+                  <div className="card__head">
+                    <h2 className="card__title">Tópicos / Matérias</h2>
+                    <Badge>{topics.length}</Badge>
+                  </div>
+
+                  {topics.length === 0 ? (
+                    <EmptyState
+                      title="Nenhum tópico cadastrado"
+                      description="Crie matérias para organizar questões, resumos e flashcards."
+                    />
+                  ) : (
+                    <ul className="list">
+                      {topics.map((t) => (
+                        <li key={t.id} className="list__item">
+                          <span
+                            className="topic-color"
+                            style={{ background: t.color || undefined }}
+                            aria-hidden="true"
+                          />
+                          <span className="checklist__label">{t.name}</span>
+                          {t.description && (
+                            <span className="status small">{t.description}</span>
+                          )}
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="btn--icon"
+                            onClick={() => deleteTopic(t.id)}
+                            aria-label={`Remover tópico ${t.name}`}
+                          >
+                            <IconX size={16} />
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  <div className="form-row">
+                    <input
+                      className="input"
+                      value={newTopicName}
+                      onChange={(e) => setNewTopicName(e.target.value)}
+                      placeholder="Novo tópico..."
+                    />
+                    <Button onClick={addTopic}>
+                      <IconPlus size={16} /> Adicionar
+                    </Button>
+                  </div>
+                </Card>
+              </div>
+
+              <div className="column">
+                <Card>
+                  <div className="card__head">
+                    <h2 className="card__title">Perfil</h2>
+                  </div>
+                  <div className="field">
+                    <label className="field__label" htmlFor="profile-name">
+                      Nome
+                    </label>
+                    <input
+                      id="profile-name"
+                      className="input"
+                      value={profileName}
+                      onChange={(e) => setProfileName(e.target.value)}
+                      placeholder="Nome"
+                    />
+                  </div>
+                  <div className="field" style={{ marginTop: '0.75rem' }}>
+                    <label className="field__label" htmlFor="profile-email">
+                      Email
+                    </label>
+                    <input
+                      id="profile-email"
+                      className="input"
+                      value={profileEmail}
+                      onChange={(e) => setProfileEmail(e.target.value)}
+                      placeholder="Email"
+                    />
+                  </div>
+                  <div className="form-row">
+                    <Button onClick={saveProfile}>Salvar</Button>
+                  </div>
+                </Card>
+
+                <Card>
+                  <div className="card__head">
+                    <h2 className="card__title">Notificações do site</h2>
+                    <Badge tone={notifCfg.enabled ? 'success' : 'default'}>
+                      {notifCfg.enabled ? 'ativo' : 'inativo'}
+                    </Badge>
+                  </div>
+                  <div className="field">
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={notifCfg.enabled}
+                        onChange={(e) => toggleNotif(e.target.checked)}
+                      />
+                      <span>Ativar notificações</span>
+                    </label>
+                  </div>
+                  <div className="form-row">
+                    <label className="field" style={{ flex: '1 1 8rem' }}>
+                      <span className="field__label">Horário global</span>
+                      <input
+                        className="input input--time"
+                        type="time"
+                        value={notifCfg.time || ''}
+                        onChange={(e) => setNotifCfg({ ...notifCfg, time: e.target.value })}
+                      />
+                    </label>
+                    <Button variant="secondary" onClick={saveNotifTime}>
+                      Salvar
+                    </Button>
+                  </div>
+                  <p className="status" style={{ marginTop: '0.5rem' }}>
+                    {notifStatus}
+                  </p>
+                </Card>
+
+                <Card>
+                  <div className="card__head">
+                    <h2 className="card__title">Notificações por Email</h2>
+                    <Badge tone={emailCfg.enabled ? 'success' : 'default'}>
+                      {emailCfg.enabled ? 'ativo' : 'inativo'}
+                    </Badge>
+                  </div>
+                  <p className="status">
+                    Configure seu email no application.properties (studynotify.email.to).
+                  </p>
+                  <div className="field" style={{ marginTop: '0.75rem' }}>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={emailCfg.enabled}
+                        onChange={(e) => toggleEmail(e.target.checked)}
+                      />
+                      <span>Ativar notificações por email</span>
+                    </label>
+                  </div>
+                  <p
+                    className={`status ${emailCfg.enabled ? 'status--ok' : 'status--err'}`}
+                    style={{ marginTop: '0.5rem' }}
+                  >
+                    {emailStatus}
+                  </p>
+                </Card>
+
+                <Card>
+                  <div className="card__head">
+                    <h2 className="card__title">Como funciona</h2>
+                  </div>
+                  <p className="prose">
+                    Uma notificação aparece de tempos em tempos. Ela não pode ser fechada
+                    manualmente: só desaparece quando você marca a tarefa marcada como{' '}
+                    <em>gatilho</em> na checklist.
+                  </p>
+                </Card>
+              </div>
+            </div>
+          </div>
         )}
       </main>
 
       {notif && (
-        <div id="notification" className="show">
+        <div id="notification" role="alert" aria-live="assertive">
           <h3>{notif.title || 'Notificação'}</h3>
           <p>{notif.message}</p>
           <div className="hint">Marque a tarefa "gatilho" da checklist para desativar.</div>
