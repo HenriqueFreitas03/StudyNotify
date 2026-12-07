@@ -5,6 +5,7 @@ import Button from './components/Button';
 import Card from './components/Card';
 import EmptyState from './components/EmptyState';
 import Modal from './components/Modal';
+import RoadmapView from './RoadmapView';
 import PaginatedText from './components/PaginatedText';
 import Tabs from './components/Tabs';
 import { IconPlus, IconX } from './components/icons';
@@ -56,6 +57,7 @@ interface Summary {
   id: number;
   title: string;
   content?: string;
+  sourceUrl?: string;
   topic?: { id: number; name: string } | null;
 }
 interface SummaryCompleteness {
@@ -94,8 +96,9 @@ interface StudySession {
   topic?: { id: number; name: string } | null;
 }
 
-type StudyTab =
+export type StudyTab =
   | 'questions'
+  | 'roadmaps'
   | 'summaries'
   | 'flashcards'
   | 'exercises'
@@ -105,6 +108,7 @@ type StudyTab =
 
 const TABS = [
   { id: 'questions', label: 'Questões' },
+  { id: 'roadmaps', label: 'Roadmap' },
   { id: 'summaries', label: 'Resumos' },
   { id: 'flashcards', label: 'Flashcards' },
   { id: 'exercises', label: 'Exercícios' },
@@ -113,8 +117,8 @@ const TABS = [
   { id: 'notes', label: 'Anotações' },
 ] as const satisfies readonly { id: StudyTab; label: string }[];
 
-export default function StudyPage() {
-  const [tab, setTab] = useState<StudyTab>('questions');
+export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
+  const [tab, setTab] = useState<StudyTab>(initialTab ?? 'questions');
   const [topics, setTopics] = useState<Topic[]>([]);
 
   // questions
@@ -153,6 +157,7 @@ export default function StudyPage() {
   const [docText, setDocText] = useState<string>('');
   const [selectedDocTitle, setSelectedDocTitle] = useState<string>('');
   const [viewerOpen, setViewerOpen] = useState(false);
+  const [viewerDocsUrl, setViewerDocsUrl] = useState('');
 
   // notes
   const [notes, setNotes] = useState<StudyNote[]>([]);
@@ -489,6 +494,7 @@ export default function StudyPage() {
   function openViewer(text: string, title: string) {
     setDocText(text);
     setSelectedDocTitle(title);
+    setViewerDocsUrl('');
     setViewerOpen(true);
   }
   async function viewDocText(id: number) {
@@ -500,6 +506,19 @@ export default function StudyPage() {
       setDocText('');
       setSelectedDocTitle('');
     }
+  }
+  async function openSummaryReader(summaryId: number, title: string, docsUrl?: string) {
+    try {
+      const s = await api<Summary>(`/api/summaries/${summaryId}`);
+      setDocText(s.content || '');
+      setSelectedDocTitle(title || s.title);
+      setViewerDocsUrl(docsUrl || s.sourceUrl || '');
+    } catch {
+      setDocText('');
+      setSelectedDocTitle(title);
+      setViewerDocsUrl(docsUrl || '');
+    }
+    setViewerOpen(true);
   }
   function textForDocument(d: StudyDocument): string {
     return selectedDocTitle === d.filename ? docText : d.extractedText || '';
@@ -707,6 +726,10 @@ export default function StudyPage() {
         </Card>
       )}
 
+      {tab === 'roadmaps' && (
+        <RoadmapView onOpenSummary={openSummaryReader} />
+      )}
+
       {tab === 'summaries' && (
         <Card>
           <div className="card__head">
@@ -740,6 +763,7 @@ export default function StudyPage() {
                         setTab('documents');
                         setDocText(s.content || '');
                         setSelectedDocTitle(s.title);
+                        setViewerDocsUrl(s.sourceUrl || '');
                         setViewerOpen(false);
                       }}
                     >
@@ -1172,6 +1196,11 @@ export default function StudyPage() {
           docText ? `${docText.length.toLocaleString('pt-BR')} caracteres` : undefined
         }
         onClose={() => setViewerOpen(false)}
+        footer={viewerDocsUrl ? (
+          <a className="btn btn--secondary btn--sm" href={viewerDocsUrl} target="_blank" rel="noreferrer">
+            Documentacao oficial
+          </a>
+        ) : undefined}
       >
         <PaginatedText
           text={docText}

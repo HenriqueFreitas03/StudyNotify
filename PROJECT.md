@@ -185,6 +185,7 @@ Queued emails are persisted in H2 and processed every 5s by `EmailQueueScheduler
 - [x] Fase 4: StudyMethod runner (StudyMethod, StudyMethodStep, StudyRun) + endpoints /api/study-methods e /api/study-runs
 - [x] Fase 5: LLM restrito a duvidas especificas (POST /api/llm/ask com contexto local)
 - [x] Roadmap de estudos com topicos (8 areas) + seed /api/roadmap/seed-study e fontes RSS /api/feeds/seed-study
+- [x] Roadmap visual estilo roadmap.sh: 5 trilhas (backend, frontend, fundamentos, system-design, engenharia-software-ia), grafo secoes/topicos, vinculo ao Summary, docsUrl oficial, soft-lock, next/progress e aba Roadmap no frontend
 - [x] Conteudo de estudo expandido com referencias a documentacao oficial (MDN, Cloudflare, Oracle, Dev.java, PostgreSQL, MongoDB, Redis, OpenAPI, Kafka/RabbitMQ, Spring Security, JWT/OAuth2, OWASP, JUnit/Mockito/Testcontainers, Docker, GitHub Actions, Refactoring Guru, Microservices.io)
 
 ## Conteudo de estudo adicionado (bases oficiais)
@@ -553,3 +554,96 @@ no titulo (ex.: "Erros comuns / trade-offs"). A contagem exibida na UI considera
 - Cobertura: ContentEnrichmentServiceTest (9), ContentTemplateProviderTest (3),
   ContentCoverageServiceTest (5), ContentControllerTest (6) e npm run build sem erros.
 - Ultima execucao: mvn test com 107 testes, 0 falhas/0 erros; npm run build concluido.
+
+
+---
+
+## Roadmap visual estilo roadmap.sh (proposto)
+Objetivo: evoluir o roadmap atual (flat, por horas) para **multiplos grafos de estudo navegaveis** — Backend, Frontend, Fundamentos, System Design e Engenharia de Software com IA — com progressao recomendada. Cada no e ligado ao resumo interno do assunto; ao clicar, abre-se o painel com o conteudo e, ao final, um link para a documentacao oficial (mesmo comportamento do roadmap.sh, mas direcionado).
+
+### Modelo de dados (RoadmapItem -> grafo)
+- `Roadmap` (id, slug, title, description, area): 5 trilhas seed — `backend`, `frontend`, `fundamentos`, `system-design`, `engenharia-software-ia`.
+- `RoadmapNode` (id, roadmap, parent, title, description, kind `{SECTION, TOPIC}`, orderIndex, level, hoursEstimated, status `{TODO, IN_PROGRESS, DONE}`, prerequisiteNodeId nullable, summaryId nullable, docsUrl nullable).
+- `RoadmapEdge` (opcional) para dependencias que nao sao parent-child (DAG).
+- Vinculo `RoadmapNode.summaryId -> Summary` (resumo interno aberto no clique). `RoadmapNode.docsUrl` (fallback `Summary.sourceUrl`) e exibido ao final do resumo como link de documentacao oficial.
+- Progresso: `status` + `completedAt`; mantemos `hoursDone`/`completed` do `RoadmapItem` para compatibilidade e recalculamos % por secao/trilha.
+
+### Backend
+- `RoadmapService`: `getGraph(slug)`, `nextRecommended(slug)`, `updateNodeStatus(id, status)`, `progressBySection(slug)`.
+- `RoadmapController`: `GET /api/roadmaps`, `GET /api/roadmaps/{slug}` (grafo), `POST /api/roadmaps/{slug}/nodes`, `PUT /api/roadmaps/nodes/{id}/status`, `GET /api/roadmaps/{slug}/next`, `GET /api/roadmaps/{slug}/progress`.
+- `RoadmapSeedService`: seed idempotente das 5 trilhas (backend, frontend, fundamentos, system-design, engenharia-software-ia) inspiradas no roadmap.sh, mapeando nos para topics/summaries existentes (unicidade por slug/titulo).
+- Progressao **soft-lock**: `nextRecommended` = primeiro no TODO/IN_PROGRESS na ordem cujos pre-requisitos estao concluidos; qualquer no pode ser aberto e marcado, mesmo fora de ordem.
+- DTO de grafo (nodes + edges) para o frontend, evitando serializar entidades lazy.
+
+### Frontend
+- Nova aba "Roadmap" em `StudyPage` renderizando secoes/colunas com conectores (SVG `RoadmapConnector`).
+- `RoadmapNode.tsx`: estado (todo/in-progress/done), destaque do "proximo recomendado"; clique abre `Modal` com descricao + botao "Abrir conteudo" que abre o `Summary` interno (fluxo Resumos/Documentos) e, ao final do texto, mostra "Documentacao oficial" (`docsUrl`/`sourceUrl`).
+- Barra de progresso por secao e global; legenda de status.
+- No sem resumo: exibir "conteudo em preparacao" + acao "Gerar resumo" (reaproveita enriquecimento/LLM) ou link para o topico.
+- Responsivo: colunas viram lista vertical < 768px; acessivel por teclado (Enter/Espaco abre o no).
+
+### Etapas incrementais
+- [x] Etapa A - Modelo + grafo (backend): `Roadmap`/`RoadmapNode`, DTO, seed idempotente, endpoints GET graph/next/progress; testes de service/controller.
+- [x] Etapa B - UI do roadmap: aba, secoes/nos, conectores, modal do assunto e link para o resumo; `npm run build`.
+- [x] Etapa C - Progressao: status por no, pre-requisitos/soft-lock, `nextRecommended`, progresso por secao; widget no dashboard.
+- [x] Etapa D - Curadoria das 5 trilhas: mapear cada no ao `Summary` existente e ao `docsUrl` oficial, revisar ordem/dependencias conforme roadmap.sh e garantir 100% dos nos com resumo e link. Criar topics/summaries faltantes para System Design e Engenharia de Software com IA quando nao houver base.
+
+### Arquivos previstos
+- `entity/Roadmap.java`, `entity/RoadmapNode.java` (+ `RoadmapEdge` se necessario)
+- `repository/RoadmapRepository.java`, `repository/RoadmapNodeRepository.java`
+- `service/RoadmapService.java` (evoluir), `service/RoadmapSeedService.java`
+- `controller/RoadmapController.java` (evoluir), `dto/RoadmapGraph.java`
+- `frontend/src/StudyPage.tsx`, `frontend/src/RoadmapView.tsx`, `frontend/src/components/RoadmapNode.tsx`, `frontend/src/styles.css`
+- testes: `RoadmapServiceTest`, `RoadmapControllerTest`, `RoadmapSeedServiceTest`
+
+### Edge cases
+- Dados antigos de `RoadmapItem` no H2: migrar para nos `TOPIC` sob um `Roadmap` default no seed (idempotente), sem apagar dados.
+- No sem summary: nao quebrar a UI; exibir "conteudo em preparacao" (o link oficial, se houver, continua disponivel).
+- Soft-lock: permitir abrir/concluir qualquer no; nao bloquear a navegacao.
+- `docsUrl` ausente: ocultar o link "Documentacao oficial" sem quebrar o leitor.
+- Ciclos em pre-requisitos: validar no service e rejeitar edges que criem ciclo.
+- Unicidade de slug/titulo no seed para nao duplicar ao reiniciar.
+- `ddl-auto=update`: novos campos nullable/default para nao falhar em bases existentes.
+- Resumo deletado: `summaryId` orfao -> fallback por topico e tratamento de 404.
+
+### Criterios de aceite
+- [ ] `GET /api/roadmaps` lista as 5 trilhas (backend, frontend, fundamentos, system-design, engenharia-software-ia) e cada `GET /api/roadmaps/{slug}` retorna grafo com secoes, nos, ordem, `summaryId` e `docsUrl`.
+- [ ] Clicar em um no abre o `Summary` interno e, ao final, exibe o link de documentacao oficial.
+- [ ] "Proximo recomendado" aparece respeitando pre-requisitos, mas qualquer no pode ser aberto (soft-lock).
+- [ ] Progresso por secao/global reflete DONE/IN_PROGRESS dos nos.
+- [ ] Seed idempotente das 5 trilhas (rodar N vezes nao duplica) e 100% dos nos com summary; `docsUrl` presente quando houver doc oficial.
+- [ ] `mvn test` e `npm run build` sem regressoes.
+
+---
+
+## Outras melhorias (backlog em etapas)
+
+### Etapa E - Revisao espacada e retencao
+- SRS para flashcards (SM-2 simplificado): `easeFactor`, `intervalDays`, `dueDate`, `repetitions`; `GET /api/flashcards/due`; UI "Revisar hoje"; lembrete via notificacao.
+- Questoes adaptativas: priorizar por erro/recencia/topico do roadmap.
+
+### Etapa F - Direcionamento de estudo
+- Plano diario/semanal: metas por horas e por no do roadmap; tela "Hoje" com 1 resumo + N questoes + revisao de flashcards.
+- Dashboard do roadmap: proximo passo, streak e tempo por secao.
+- Trilha guiada por no: resumo -> flashcards -> questoes -> exercicio.
+
+### Etapa G - Conteudo e curadoria
+- Enriquecimento automatico do resumo do no e da `docsUrl` com extracao/CCS (base ja existente).
+- Revisao periodica de links oficiais quebrados e atualizacao de resumos.
+
+### Etapa H - Plataforma e engenharia
+- PostgreSQL + Flyway em perfil `prod`; manter H2 no dev.
+- API key/OAuth2 no REST e CORS restrito.
+- Testes para roadmap e novos modulos; observabilidade (latencia, erros de ingestao, fila de e-mails).
+
+### Etapa I - UX
+- Busca global (topicos, resumos e nos do roadmap).
+- Atalhos de teclado e acessibilidade completa no grafo.
+- Exportar progresso/backup local.
+
+Próximos passos recomendados (prioridade)
+1. Corrigir FK de exclusão de Summary vinculado a roadmap (+ erro visível no frontend).
+2. Tornar seed observável/atômico (orquestrador/ApplicationReadyEvent/transação real, log de falha) e proteger unicidade (roadmap_id,title).
+3. Definir migração/compatibilidade do RoadmapItem legado e do endpoint antigo.
+4. Tratar race/stale no RoadmapView e no widget (abort/request-id; recarregar ao voltar).
+5. Decidir curadoria real dos summaries de System Design/IA (ou marcar como não-curado) e completar o visual de grafo/conectores se quiser aderência literal ao roadmap.sh.

@@ -1,107 +1,238 @@
 package org.example.service;
 
-import org.example.entity.RoadmapItem;
-import org.example.entity.Topic;
-import org.example.repository.RoadmapItemRepository;
+import org.example.dto.RoadmapGraph;
+import org.example.dto.RoadmapProgress;
+import org.example.entity.Roadmap;
+import org.example.entity.RoadmapNode;
+import org.example.entity.Summary;
+import org.example.repository.RoadmapNodeRepository;
+import org.example.repository.RoadmapRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import jakarta.annotation.PostConstruct;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 @Service
 public class RoadmapService {
 
-    private final RoadmapItemRepository repository;
-    private final TopicService topicService;
+    public static final String KIND_SECTION = "SECTION";
+    public static final String KIND_TOPIC = "TOPIC";
+    public static final String STATUS_TODO = "TODO";
+    public static final String STATUS_IN_PROGRESS = "IN_PROGRESS";
+    public static final String STATUS_DONE = "DONE";
 
-    public RoadmapService(RoadmapItemRepository repository, TopicService topicService) {
-        this.repository = repository;
-        this.topicService = topicService;
+    private final RoadmapRepository roadmapRepository;
+    private final RoadmapNodeRepository nodeRepository;
+    private final SummaryService summaryService;
+
+    public RoadmapService(RoadmapRepository roadmapRepository,
+                          RoadmapNodeRepository nodeRepository,
+                          SummaryService summaryService) {
+        this.roadmapRepository = roadmapRepository;
+        this.nodeRepository = nodeRepository;
+        this.summaryService = summaryService;
     }
 
-    @PostConstruct
-    @Transactional
-    public void seed() {
-        if (repository.count() == 0) {
-            create("BACKEND", "Java/Spring Boot fundamentos", 40, null);
-            create("BACKEND", "APIs REST + JPA/H2", 30, null);
-            create("BACKEND", "Testes (JUnit/Mockito)", 20, null);
-            create("BACKEND", "Seguranca e deploy", 20, null);
-            create("FRONTEND", "React + TypeScript base", 30, null);
-            create("FRONTEND", "Integracao com API", 20, null);
-            create("FRONTEND", "UI/UX e acessibilidade", 20, null);
-            create("FRONTEND", "Build e deploy", 10, null);
+    public List<Roadmap> findAll() {
+        List<Roadmap> all = roadmapRepository.findAllByOrderByAreaAscTitleAsc();
+        return all == null ? List.of() : all;
+    }
+
+    public Roadmap findBySlug(String slug) {
+        if (slug == null || slug.isBlank()) throw new IllegalArgumentException("slug is required");
+        return roadmapRepository.findBySlugIgnoreCase(slug.trim())
+                .orElseThrow(() -> new IllegalArgumentException("Roadmap not found: " + slug));
+    }
+
+    @Transactional(readOnly = true)
+    public RoadmapGraph getGraph(String slug) {
+        Roadmap roadmap = findBySlug(slug);
+        List<RoadmapGraph.Node> nodes = nodesOf(roadmap).stream().map(this::toNode).toList();
+        return new RoadmapGraph(roadmap.getId(), roadmap.getSlug(), roadmap.getTitle(),
+                roadmap.getDescription(), roadmap.getArea(), nodes);
+    }
+
+    @Transactional(readOnly = true)
+    public RoadmapGraph.Node nextRecommended(String slug) {
+        Roadmap roadmap = findBySlug(slug);
+        for (RoadmapNode node : topicsOf(roadmap)) {
+            if (STATUS_DONE.equals(node.getStatus())) continue;
+            RoadmapNode prerequisite = node.getPrerequisite();
+            if (prerequisite == null || STATUS_DONE.equals(prerequisite.getStatus())) {
+                return toNode(node);
+            }
         }
+        return null;
     }
 
-    public List<RoadmapItem> findAll(String area) {
-        if (area != null && !area.isBlank()) {
-            return repository.findByAreaIgnoreCase(area.trim());
+    @Transactional(readOnly = true)
+    public RoadmapProgress progress(String slug) {
+        Roadmap roadmap = findBySlug(slug);
+        List<RoadmapNode> all = nodesOf(roadmap);
+        List<RoadmapNode> sections = all.stream()
+                .filter(n -> KIND_SECTION.equals(n.getKind()))
+                .sorted(nodeOrder())
+                .toList();
+        List<RoadmapNode> topics = topicsOf(roadmap);
+
+        List<RoadmapProgress.Section> sectionProgress = new ArrayList<>();
+        Set<Long> grouped = new HashSet<>();
+        for (RoadmapNode section : sections) {
+            List<RoadmapNode> children = topics.stream()
+                    .filter(t -> t.getParent() != null && Objects.equals(t.getParent().getId(), section.getId()))
+                    .toList();
+            children.forEach(c -> grouped.add(c.getId()));
+            sectionProgress.add(sectionProgress(section.getId(), section.getTitle(), children));
         }
-        return repository.findAll();
-    }
+        List<RoadmapNode> orphans = topics.stream()
+                .filter(t -> !grouped.contains(t.getId()))
+                .toList();
+        if (!orphans.isEmpty() || sectionProgress.isEmpty()) {
+            sectionProgress.add(sectionProgress(null, "Geral", orphans));
+        }
 
-    public RoadmapItem findById(Long id) {
-        return repository.findById(id).orElseThrow(() -> new IllegalArgumentException("RoadmapItem not found: " + id));
+        int done = (int) topics.stream().filter(t -> STATUS_DONE.equals(t.getStatus())).count();
+        int inProgress = (int) topics.stream().filter(t -> STATUS_IN_PROGRESS.equals(t.getStatus())).count();
+        return new RoadmapProgress(roadmap.getSlug(), roadmap.getTitle(), topics.size(), done,
+                inProgress, percent(done, topics.size()), sectionProgress);
     }
 
     @Transactional
-    public RoadmapItem create(String area, String title, double hoursEstimated, Long topicId) {
+    public RoadmapGraph.Node updateNodeStatus(Long id, String status) {
+        RoadmapNode node = findNode(id);
+        String normalized = normalizeStatus(status);
+        node.setStatus(normalized);
+        node.setCompletedAt(STATUS_DONE.equals(normalized) ? LocalDateTime.now() : null);
+        return toNode(nodeRepository.save(node));
+    }
+
+    @Transactional
+    public RoadmapGraph.Node createNode(String slug, String title, String description, String kind,
+                                        Integer orderIndex, Double hoursEstimated, Long parentId,
+                                        Long prerequisiteId, Long summaryId, String docsUrl) {
+        Roadmap roadmap = findBySlug(slug);
         if (title == null || title.isBlank()) throw new IllegalArgumentException("title is required");
-        if (hoursEstimated < 0 || !Double.isFinite(hoursEstimated)) throw new IllegalArgumentException("hoursEstimated must be >= 0");
-        String a = (area == null || area.isBlank()) ? "BACKEND" : area.trim().toUpperCase();
-        RoadmapItem r = new RoadmapItem();
-        r.setArea(a);
-        r.setTitle(title.trim());
-        r.setHoursEstimated(hoursEstimated);
-        if (topicId != null) r.setTopic(topicService.findById(topicId));
-        return repository.save(r);
+        String normalizedKind = normalizeKind(kind);
+        RoadmapNode parent = parentId == null ? null : findNode(parentId);
+        if (parent != null && !Objects.equals(parent.getRoadmap().getId(), roadmap.getId())) {
+            throw new IllegalArgumentException("parent does not belong to this roadmap");
+        }
+        RoadmapNode prerequisite = prerequisiteId == null ? null : findNode(prerequisiteId);
+        if (prerequisite != null && !Objects.equals(prerequisite.getRoadmap().getId(), roadmap.getId())) {
+            throw new IllegalArgumentException("prerequisite does not belong to this roadmap");
+        }
+        Summary summary = summaryId == null ? null : summaryService.findById(summaryId);
+
+        int level = parent != null ? parent.getLevel() + 1
+                : (KIND_SECTION.equals(normalizedKind) ? 0 : 1);
+        int order = orderIndex != null && orderIndex >= 0
+                ? orderIndex
+                : (int) nodeRepository.countByRoadmap_Id(roadmap.getId());
+
+        RoadmapNode node = new RoadmapNode();
+        node.setRoadmap(roadmap);
+        node.setParent(parent);
+        node.setPrerequisite(prerequisite);
+        node.setSummary(summary);
+        node.setTitle(title.trim());
+        node.setDescription(description);
+        node.setKind(normalizedKind);
+        node.setLevel(level);
+        node.setOrderIndex(order);
+        node.setHoursEstimated(hoursEstimated != null && hoursEstimated >= 0 ? hoursEstimated : 0);
+        node.setDocsUrl(docsUrl == null || docsUrl.isBlank() ? null : docsUrl.trim());
+        return toNode(nodeRepository.save(node));
     }
 
     @Transactional
-    public RoadmapItem updateProgress(Long id, Double hoursDone, Boolean completed) {
-        RoadmapItem r = findById(id);
-        if (hoursDone != null) {
-            if (hoursDone < 0 || !Double.isFinite(hoursDone)) throw new IllegalArgumentException("hoursDone must be >= 0");
-            r.setHoursDone(Math.min(hoursDone, r.getHoursEstimated() == 0 ? hoursDone : r.getHoursEstimated()));
+    public void deleteNode(Long id) {
+        RoadmapNode node = findNode(id);
+        List<RoadmapNode> all = nodesOf(node.getRoadmap());
+        boolean hasChildren = all.stream()
+                .anyMatch(n -> n.getParent() != null && Objects.equals(n.getParent().getId(), id));
+        boolean isPrerequisite = all.stream()
+                .anyMatch(n -> n.getPrerequisite() != null && Objects.equals(n.getPrerequisite().getId(), id));
+        if (hasChildren || isPrerequisite) {
+            throw new IllegalArgumentException("node has dependents");
         }
-        if (completed != null) r.setCompleted(completed);
-        if (r.isCompleted()) {
-            r.setHoursDone(r.getHoursEstimated());
-        }
-        return repository.save(r);
+        nodeRepository.delete(node);
     }
 
-    @Transactional
-    public void delete(Long id) {
-        repository.deleteById(id);
+    private RoadmapNode findNode(Long id) {
+        return nodeRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("RoadmapNode not found: " + id));
     }
 
-    public Map<String, Object> progress() {
-        Map<String, Object> result = new LinkedHashMap<>();
-        List<RoadmapItem> all = repository.findAll();
-        java.util.Set<String> areas = new java.util.LinkedHashSet<>();
-        for (RoadmapItem r : all) areas.add(r.getArea());
-        if (areas.isEmpty()) areas.add("BACKEND");
-        for (String area : areas) {
-            List<RoadmapItem> items = all.stream().filter(r -> area.equals(r.getArea())).toList();
-            double est = items.stream().mapToDouble(RoadmapItem::getHoursEstimated).sum();
-            double done = items.stream().mapToDouble(RoadmapItem::getHoursDone).sum();
-            long completed = items.stream().filter(RoadmapItem::isCompleted).count();
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("area", area);
-            m.put("items", items.size());
-            m.put("completedItems", completed);
-            m.put("hoursEstimated", est);
-            m.put("hoursDone", done);
-            double percent = est == 0 ? 0.0 : (done * 100.0 / est);
-            m.put("percent", Math.min(percent, 100.0));
-            result.put(area, m);
-        }
-        return result;
+    private List<RoadmapNode> nodesOf(Roadmap roadmap) {
+        List<RoadmapNode> nodes = nodeRepository
+                .findByRoadmap_IdOrderByLevelAscOrderIndexAscIdAsc(roadmap.getId());
+        return nodes == null ? List.of() : nodes;
+    }
+
+    private List<RoadmapNode> topicsOf(Roadmap roadmap) {
+        return nodesOf(roadmap).stream()
+                .filter(n -> KIND_TOPIC.equals(n.getKind()))
+                .sorted(nodeOrder())
+                .toList();
+    }
+
+    private static Comparator<RoadmapNode> nodeOrder() {
+        return Comparator.comparingInt(RoadmapNode::getOrderIndex)
+                .thenComparingInt(RoadmapNode::getLevel)
+                .thenComparing(RoadmapNode::getId, Comparator.nullsLast(Comparator.naturalOrder()));
+    }
+
+    private RoadmapProgress.Section sectionProgress(Long id, String title, List<RoadmapNode> nodes) {
+        int done = (int) nodes.stream().filter(n -> STATUS_DONE.equals(n.getStatus())).count();
+        int inProgress = (int) nodes.stream().filter(n -> STATUS_IN_PROGRESS.equals(n.getStatus())).count();
+        return new RoadmapProgress.Section(id, title, nodes.size(), done, inProgress, percent(done, nodes.size()));
+    }
+
+    private static double percent(int done, int total) {
+        if (total <= 0) return 0.0;
+        return Math.round(done * 10000.0 / total) / 100.0;
+    }
+
+    private RoadmapGraph.Node toNode(RoadmapNode node) {
+        return new RoadmapGraph.Node(
+                node.getId(),
+                node.getParent() == null ? null : node.getParent().getId(),
+                node.getTitle(),
+                node.getDescription(),
+                node.getKind(),
+                node.getOrderIndex(),
+                node.getLevel(),
+                node.getHoursEstimated(),
+                node.getStatus(),
+                node.getPrerequisite() == null ? null : node.getPrerequisite().getId(),
+                node.getSummary() == null ? null : node.getSummary().getId(),
+                node.getDocsUrl(),
+                node.getCompletedAt() == null ? null : node.getCompletedAt().toString()
+        );
+    }
+
+    static String normalizeStatus(String status) {
+        if (status == null || status.isBlank()) return STATUS_TODO;
+        String value = status.trim().toUpperCase().replace('-', '_').replace(' ', '_');
+        return switch (value) {
+            case STATUS_TODO, STATUS_IN_PROGRESS, STATUS_DONE -> value;
+            case "INPROGRESS" -> STATUS_IN_PROGRESS;
+            default -> throw new IllegalArgumentException("invalid status: " + status);
+        };
+    }
+
+    static String normalizeKind(String kind) {
+        if (kind == null || kind.isBlank()) return KIND_TOPIC;
+        String value = kind.trim().toUpperCase().replace('-', '_').replace(' ', '_');
+        return switch (value) {
+            case KIND_SECTION, KIND_TOPIC -> value;
+            default -> throw new IllegalArgumentException("invalid kind: " + kind);
+        };
     }
 }

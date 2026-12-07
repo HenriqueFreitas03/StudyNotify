@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
-import StudyPage from './StudyPage';
+import StudyPage, { type StudyTab } from './StudyPage';
+import type { RoadmapNode, RoadmapProgress } from './RoadmapView';
 import Badge from './components/Badge';
 import Button from './components/Button';
 import Card from './components/Card';
@@ -54,6 +55,9 @@ interface DashboardSummary {
 
 export default function App() {
   const [view, setView] = useState<'dashboard' | 'study'>('dashboard');
+  const [studyTab, setStudyTab] = useState<StudyTab>('questions');
+  const [nextRoadmap, setNextRoadmap] = useState<RoadmapNode | null>(null);
+  const [roadmapProgress, setRoadmapProgress] = useState<RoadmapProgress | null>(null);
   const [items, setItems] = useState<ChecklistItem[]>([]);
   const [conn, setConn] = useState(false);
   const [connText, setConnText] = useState('conectando...');
@@ -130,6 +134,18 @@ export default function App() {
       /* ignore */
     }
   }
+  async function loadRoadmapWidget() {
+    try {
+      const [p, n] = await Promise.all([
+        api<RoadmapProgress>('/api/roadmaps/backend/progress').catch(() => null),
+        api<RoadmapNode | null>('/api/roadmaps/backend/next').catch(() => null),
+      ]);
+      setRoadmapProgress(p);
+      setNextRoadmap(n ?? null);
+    } catch {
+      /* ignore */
+    }
+  }
   async function addTopic() {
     const name = newTopicName.trim();
     if (!name) return;
@@ -170,6 +186,7 @@ export default function App() {
     loadProfile();
     loadDashboard();
     loadTopics();
+    loadRoadmapWidget();
 
     const es = new EventSource('/api/notifications/stream');
     es.onopen = () => {
@@ -290,7 +307,10 @@ export default function App() {
               type="button"
               className="nav-btn"
               aria-current={view === 'study' ? 'page' : undefined}
-              onClick={() => setView('study')}
+              onClick={() => {
+                setStudyTab('questions');
+                setView('study');
+              }}
             >
               Estudos
             </button>
@@ -304,7 +324,7 @@ export default function App() {
 
       <main className="app-main">
         {view === 'study' ? (
-          <StudyPage />
+          <StudyPage initialTab={studyTab} />
         ) : (
           <div className="page-stack">
             <section className="hero">
@@ -529,6 +549,56 @@ export default function App() {
               </div>
 
               <div className="column">
+                <Card>
+                  <div className="card__head">
+                    <h2 className="card__title">Proximo passo do roadmap</h2>
+                    <Badge tone="info">
+                      {roadmapProgress ? `${roadmapProgress.percent.toFixed(0)}%` : '-'}
+                    </Badge>
+                  </div>
+                  {roadmapProgress && (
+                    <div className="roadmap-overview">
+                      <span className="status">
+                        {roadmapProgress.doneNodes}/{roadmapProgress.totalNodes} topicos concluidos
+                      </span>
+                      <div
+                        className="roadmap-progress"
+                        role="progressbar"
+                        aria-valuenow={roadmapProgress.percent}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                      >
+                        <span
+                          className="roadmap-progress__bar"
+                          style={{ width: `${roadmapProgress.percent}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                  {nextRoadmap ? (
+                    <>
+                      <p className="prose">
+                        <strong>{nextRoadmap.title}</strong>
+                      </p>
+                      {nextRoadmap.description && (
+                        <p className="status">{nextRoadmap.description}</p>
+                      )}
+                    </>
+                  ) : (
+                    <p className="status">Trilha concluida ou indisponivel.</p>
+                  )}
+                  <div className="form-row">
+                    <Button
+                      onClick={() => {
+                        setStudyTab('roadmaps');
+                        setView('study');
+                      }}
+                    >
+                      Abrir roadmap
+                    </Button>
+                  </div>
+                </Card>
+
                 <Card>
                   <div className="card__head">
                     <h2 className="card__title">Perfil</h2>
