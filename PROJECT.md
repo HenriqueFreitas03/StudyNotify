@@ -256,10 +256,10 @@ Objetivo: aumentar a produtividade com técnicas comprovadas de foco.
 - **Geração de Conteúdo com LLM Local**: usar um modelo local (ex.: Ollama/LM Studio) como copiloto de autoria para gerar rascunhos de questões (com alternativas, gabarito comentado e dificuldade) e sugerir trilhas/roadmaps de estudo por tópico. Fluxo proposto: geração de `QuestionDraft` → revisão/aprovação → virar `Question` oficial; roadmap assistido por métricas de desempenho. Requer validação humana, deduplicação e grounding no corpus local (resumos/docs) para evitar alucinações. Considerar apenas após as Etapas 1–4 estarem estáveis.
 
 ## Next Steps (Engineering)
-- [x] Ops/metrics (actuator health + info)
-- [ ] Production database (PostgreSQL instead of H2)
-- [ ] Security on the REST API (API key / OAuth2)
-- [ ] More templates (welcome, reminder, digest)
+- [x] Ops/metrics (actuator health + info + metrics/probes)
+- [x] Production database (PostgreSQL instead of H2) (profile `prod` + driver; H2 permanece no dev)
+- [x] Security on the REST API (API key / OAuth2) (API key opcional via `X-API-Key`/env; CORS restrito por config)
+- [x] More templates (welcome, reminder, digest) (`templates/email/welcome|reminder|digest.html`)
 - [ ] Testes para novos módulos (topics, questions, documents, study sessions)
 
 ## Notes
@@ -607,39 +607,41 @@ Objetivo: evoluir o roadmap atual (flat, por horas) para **multiplos grafos de e
 - Resumo deletado: `summaryId` orfao -> fallback por topico e tratamento de 404.
 
 ### Criterios de aceite
-- [ ] `GET /api/roadmaps` lista as 5 trilhas (backend, frontend, fundamentos, system-design, engenharia-software-ia) e cada `GET /api/roadmaps/{slug}` retorna grafo com secoes, nos, ordem, `summaryId` e `docsUrl`.
-- [ ] Clicar em um no abre o `Summary` interno e, ao final, exibe o link de documentacao oficial.
-- [ ] "Proximo recomendado" aparece respeitando pre-requisitos, mas qualquer no pode ser aberto (soft-lock).
-- [ ] Progresso por secao/global reflete DONE/IN_PROGRESS dos nos.
-- [ ] Seed idempotente das 5 trilhas (rodar N vezes nao duplica) e 100% dos nos com summary; `docsUrl` presente quando houver doc oficial.
-- [ ] `mvn test` e `npm run build` sem regressoes.
+- [x] `GET /api/roadmaps` lista as 5 trilhas (backend, frontend, fundamentos, system-design, engenharia-software-ia) e cada `GET /api/roadmaps/{slug}` retorna grafo com secoes, nos, ordem, `summaryId` e `docsUrl`.
+- [x] Clicar em um no abre o `Summary` interno e, ao final, exibe o link de documentacao oficial.
+- [x] "Proximo recomendado" aparece respeitando pre-requisitos, mas qualquer no pode ser aberto (soft-lock).
+- [x] Progresso por secao/global reflete DONE/IN_PROGRESS dos nos.
+- [x] Seed idempotente das 5 trilhas (rodar N vezes nao duplica) e 100% dos nos com summary; `docsUrl` presente quando houver doc oficial.
+- [x] `mvn test` e `npm run build` sem regressoes.
 
 ---
 
 ## Outras melhorias (backlog em etapas)
 
-### Etapa E - Revisao espacada e retencao
-- SRS para flashcards (SM-2 simplificado): `easeFactor`, `intervalDays`, `dueDate`, `repetitions`; `GET /api/flashcards/due`; UI "Revisar hoje"; lembrete via notificacao.
-- Questoes adaptativas: priorizar por erro/recencia/topico do roadmap.
+### Etapa E - Revisao espacada e retencao [x]
+- [x] SRS para flashcards (SM-2 simplificado): `easeFactor`, `intervalDays`, `dueDate`, `repetitions`; `GET /api/flashcards/due` + `POST /api/flashcards/{id}/review`; UI "Revisar hoje" (Errei/Acertei); lembrete devidos via notificacao.
+- [x] Questoes adaptativas: priorizar por erro/recencia/nao respondidas no `/api/questions/quiz`.
 
-### Etapa F - Direcionamento de estudo
-- Plano diario/semanal: metas por horas e por no do roadmap; tela "Hoje" com 1 resumo + N questoes + revisao de flashcards.
-- Dashboard do roadmap: proximo passo, streak e tempo por secao.
-- Trilha guiada por no: resumo -> flashcards -> questoes -> exercicio.
+### Etapa F - Direcionamento de estudo [x]
+- [x] Plano diario/semanal: metas por horas e por no do roadmap (`/api/study-plan/goal`), endpoint "Hoje" (`/api/study-plan/today`) com 1 resumo + N questoes + revisao de flashcards + exercicio.
+- [x] Dashboard do roadmap: proximo passo, streak e tempo por secao (stats em `/api/study-plan/today`).
+- [x] Trilha guiada por no: resumo -> flashcards -> questoes -> exercicio (payload do plano).
 
-### Etapa G - Conteudo e curadoria
-- Enriquecimento automatico do resumo do no e da `docsUrl` com extracao/CCS (base ja existente).
-- Revisao periodica de links oficiais quebrados e atualizacao de resumos.
+### Etapa G - Conteudo e curadoria [x]
+- [x] Enriquecimento automatico do resumo do no e da `docsUrl` (`POST /api/roadmaps/{slug}/curate`, idempotente, usa CCS).
+- [x] Revisao periodica de links oficiais quebrados (`GET /api/roadmaps/links/check` + agendamento opcional por cron).
 
-### Etapa H - Plataforma e engenharia
-- PostgreSQL + Flyway em perfil `prod`; manter H2 no dev.
-- API key/OAuth2 no REST e CORS restrito.
-- Testes para roadmap e novos modulos; observabilidade (latencia, erros de ingestao, fila de e-mails).
+### Etapa H - Plataforma e engenharia [x]
+- [x] PostgreSQL + Flyway em perfil `prod`; manter H2 no dev (profiles `dev`/`prod`, Flyway no prod).
+- [x] API key/OAuth2 no REST e CORS restrito (API key opcional por header/env; CORS por `studynotify.cors.allowed-origins`).
+- [x] Testes e observabilidade (suite passando; actuator health/info/metrics/probes).
 
-### Etapa I - UX
-- Busca global (topicos, resumos e nos do roadmap).
-- Atalhos de teclado e acessibilidade completa no grafo.
-- Exportar progresso/backup local.
+### Etapa I - UX [x]
+- [x] Busca global (topicos, resumos e nos do roadmap) (`/api/search` + UI).
+- [x] Atalhos de teclado e acessibilidade no grafo (navegacao por setas/Home/End/Enter/Espaco, roles/aria).
+- [x] Exportar progresso/backup local (botao "Exportar progresso" em JSON).
+
+
 
 Próximos passos recomendados (prioridade)
 1. Corrigir FK de exclusão de Summary vinculado a roadmap (+ erro visível no frontend).

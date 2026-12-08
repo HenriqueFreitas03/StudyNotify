@@ -3,6 +3,8 @@ package org.example.controller;
 import org.example.dto.RoadmapGraph;
 import org.example.dto.RoadmapProgress;
 import org.example.entity.Roadmap;
+import org.example.service.LinkCurationService;
+import org.example.service.RoadmapCurationService;
 import org.example.service.RoadmapService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -23,9 +25,14 @@ import java.util.Map;
 public class RoadmapController {
 
     private final RoadmapService service;
+    private final LinkCurationService linkCurationService;
+    private final RoadmapCurationService roadmapCurationService;
 
-    public RoadmapController(RoadmapService service) {
+    public RoadmapController(RoadmapService service, LinkCurationService linkCurationService,
+                             RoadmapCurationService roadmapCurationService) {
         this.service = service;
+        this.linkCurationService = linkCurationService;
+        this.roadmapCurationService = roadmapCurationService;
     }
 
     @GetMapping
@@ -48,6 +55,19 @@ public class RoadmapController {
     @GetMapping("/{slug}/progress")
     public RoadmapProgress progress(@PathVariable("slug") String slug) {
         return service.progress(slug);
+    }
+
+    /**
+     * Curadoria: verifica links oficiais (docsUrl) dos nos. Nao altera dados.
+     */
+    @GetMapping("/links/check")
+    public Map<String, Object> checkLinks() {
+        return linkCurationService.checkAll();
+    }
+
+    @PostMapping("/{slug}/curate")
+    public Map<String, Object> curate(@PathVariable("slug") String slug) {
+        return roadmapCurationService.curateMissingSummaries(slug);
     }
 
     @PostMapping("/{slug}/nodes")

@@ -127,7 +127,7 @@ public class RoadmapService {
         if (prerequisite != null && !Objects.equals(prerequisite.getRoadmap().getId(), roadmap.getId())) {
             throw new IllegalArgumentException("prerequisite does not belong to this roadmap");
         }
-        Summary summary = summaryId == null ? null : summaryService.findById(summaryId);
+        Summary summary = resolveSummary(summaryId);
 
         int level = parent != null ? parent.getLevel() + 1
                 : (KIND_SECTION.equals(normalizedKind) ? 0 : 1);
@@ -147,6 +147,7 @@ public class RoadmapService {
         node.setOrderIndex(order);
         node.setHoursEstimated(hoursEstimated != null && hoursEstimated >= 0 ? hoursEstimated : 0);
         node.setDocsUrl(docsUrl == null || docsUrl.isBlank() ? null : docsUrl.trim());
+        validateNoCycle(node, null);
         return toNode(nodeRepository.save(node));
     }
 
@@ -162,6 +163,49 @@ public class RoadmapService {
             throw new IllegalArgumentException("node has dependents");
         }
         nodeRepository.delete(node);
+    }
+
+    private Summary resolveSummary(Long summaryId) {
+        if (summaryId == null) return null;
+        try {
+            return summaryService.findById(summaryId);
+        } catch (IllegalArgumentException e) {
+            // resumo deletado/orfao: deixa nulo para fallback por topico na UI/seed
+            return null;
+        }
+    }
+
+    private void validateNoCycle(RoadmapNode node, Long selfId) {
+        // rejeita auto-referencia ou ciclo simples na cadeia de pre-requisitos/parent
+        Long id = selfId != null ? selfId : node.getId();
+        if (id != null) {
+            if (node.getParent() != null && Objects.equals(id, node.getParent().getId())) {
+                throw new IllegalArgumentException("cycle detected in parent chain");
+            }
+            if (node.getPrerequisite() != null && Objects.equals(id, node.getPrerequisite().getId())) {
+                throw new IllegalArgumentException("cycle detected in prerequisite chain");
+            }
+        }
+        validateChain(node.getParent(), id, true, new HashSet<>());
+        validateChain(node.getPrerequisite(), id, false, new HashSet<>());
+    }
+
+    private void validateChain(RoadmapNode start, Long selfId, boolean parentChain, Set<Long> seen) {
+        RoadmapNode current = start;
+        while (current != null) {
+            Long currentId = current.getId();
+            if (currentId != null) {
+                if (selfId != null && Objects.equals(currentId, selfId)) {
+                    throw new IllegalArgumentException("cycle detected in roadmap graph");
+                }
+                if (!seen.add(currentId)) {
+                    throw new IllegalArgumentException("cycle detected in roadmap graph");
+                }
+            }
+            RoadmapNode next = parentChain ? current.getParent() : current.getPrerequisite();
+            // carrega relacao lazy-safe: ids ja estao no objeto; next pode ser proxy, mas getParent/getPrerequisite acessa propriedade
+            current = next;
+        }
     }
 
     private RoadmapNode findNode(Long id) {
@@ -236,3 +280,4 @@ public class RoadmapService {
         };
     }
 }
+

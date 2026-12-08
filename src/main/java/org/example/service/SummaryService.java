@@ -1,7 +1,9 @@
 package org.example.service;
 
+import org.example.entity.RoadmapNode;
 import org.example.entity.Summary;
 import org.example.entity.Topic;
+import org.example.repository.RoadmapNodeRepository;
 import org.example.repository.SummaryRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,10 +16,13 @@ public class SummaryService {
 
     private final SummaryRepository repository;
     private final TopicService topicService;
+    private final RoadmapNodeRepository roadmapNodeRepository;
 
-    public SummaryService(SummaryRepository repository, TopicService topicService) {
+    public SummaryService(SummaryRepository repository, TopicService topicService,
+                          RoadmapNodeRepository roadmapNodeRepository) {
         this.repository = repository;
         this.topicService = topicService;
+        this.roadmapNodeRepository = roadmapNodeRepository;
     }
 
     @jakarta.annotation.PostConstruct
@@ -77,7 +82,17 @@ public class SummaryService {
     }
 
     @Transactional
-    public void delete(Long id) { repository.deleteById(id); }
+    public void delete(Long id) {
+        Summary summary = findById(id);
+        List<RoadmapNode> refs = roadmapNodeRepository.findBySummary_Id(id);
+        for (RoadmapNode node : refs) {
+            node.setSummary(null);
+        }
+        if (!refs.isEmpty()) {
+            roadmapNodeRepository.saveAll(refs);
+        }
+        repository.delete(summary);
+    }
 
     @Transactional
     public Summary upsertByUrl(String title, String content, Long topicId, String sourceUrl) {
@@ -138,3 +153,6 @@ public class SummaryService {
         };
     }
 }
+
+
+

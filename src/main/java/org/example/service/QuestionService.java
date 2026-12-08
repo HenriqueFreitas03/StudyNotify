@@ -161,10 +161,56 @@ public class QuestionService {
         } else {
             base = findAll(topicId, category);
         }
-        if (limit != null && limit > 0 && base.size() > limit) {
-            return base.subList(0, limit);
+
+        // Adaptive ordering: wrong > never-answered > others, with recency/attempt stats.
+        java.util.Set<Long> wrongIds = new java.util.HashSet<>();
+        for (Question q : questionRepository.findWrongQuestions()) {
+            if (q.getId() != null) wrongIds.add(q.getId());
         }
-        return base;
+        java.util.Map<Long, long[]> stats = new java.util.HashMap<>(); // [total, correct, lastAttemptEpoch]
+        for (QuestionAttempt a : attemptRepository.findAll()) {
+            if (a.getQuestion() == null || a.getQuestion().getId() == null) continue;
+            long[] s = stats.computeIfAbsent(a.getQuestion().getId(), k -> new long[]{0, 0, Long.MIN_VALUE});
+            s[0]++;
+            if (a.isCorrect()) s[1]++;
+            if (a.getCreatedAt() != null) {
+                long t = a.getCreatedAt().atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+                if (t > s[2]) s[2] = t;
+            }
+        }
+        List<Question> ordered = new ArrayList<>(base);
+        ordered.sort((a, b) -> {
+            int sa = scoreQuestion(a, wrongIds, stats);
+            int sb = scoreQuestion(b, wrongIds, stats);
+            if (sa != sb) return Integer.compare(sb, sa); // higher first
+            // older last attempt first
+            long la = stats.containsKey(a.getId()) ? stats.get(a.getId())[2] : Long.MIN_VALUE;
+            long lb = stats.containsKey(b.getId()) ? stats.get(b.getId())[2] : Long.MIN_VALUE;
+            if (la != lb) return Long.compare(la, lb);
+            return Long.compare(a.getId() == null ? 0 : a.getId(), b.getId() == null ? 0 : b.getId());
+        });
+        if (limit != null && limit > 0 && ordered.size() > limit) {
+            return ordered.subList(0, limit);
+        }
+        return ordered;
+    }
+
+    private int scoreQuestion(Question q, java.util.Set<Long> wrongIds, java.util.Map<Long, long[]> stats) {
+        if (q == null || q.getId() == null) return 0;
+        long[] s = stats.get(q.getId());
+        boolean never = (s == null || s[0] == 0);
+        boolean wrong = wrongIds.contains(q.getId());
+        int score = 0;
+        if (wrong) score += 100;
+        if (never) score += 60;
+        if (s != null && s[0] > 0) {
+            double accuracy = (double) s[1] / (double) s[0];
+            score += (int) Math.round((1.0 - accuracy) * 30); // lower accuracy => higher priority
+        }
+        // small recency boost for stale items
+        long last = (s == null) ? Long.MIN_VALUE : s[2];
+        if (last == Long.MIN_VALUE) score += 10;
+        return score;
     }
 
     public List<Question> wrongQuestions() {

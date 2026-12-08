@@ -23,6 +23,8 @@ class SummaryServiceTest {
     private SummaryRepository repository;
     @Mock
     private TopicService topicService;
+    @Mock
+    private org.example.repository.RoadmapNodeRepository roadmapNodeRepository;
 
     @InjectMocks
     private SummaryService service;
@@ -62,3 +64,4 @@ class SummaryServiceTest {
         assertEquals(0, service.findByStatus("REVIEWED").size());
     }
 }
+

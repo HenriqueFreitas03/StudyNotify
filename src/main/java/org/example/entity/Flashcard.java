@@ -13,6 +13,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,6 +48,22 @@ public class Flashcard {
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
+    // SRS (SM-2 simplificado)
+    @Column(name = "ease_factor", nullable = false)
+    private double easeFactor = 2.5;
+
+    @Column(name = "interval_days", nullable = false)
+    private int intervalDays = 0;
+
+    @Column(name = "due_date")
+    private LocalDate dueDate = LocalDate.now();
+
+    @Column(name = "repetitions", nullable = false)
+    private int repetitions = 0;
+
+    @Column(name = "last_reviewed_at")
+    private LocalDateTime lastReviewedAt;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public String getFront() { return front; }
@@ -61,4 +78,14 @@ public class Flashcard {
     public void setTopic(Topic topic) { this.topic = topic; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+    public double getEaseFactor() { return easeFactor; }
+    public void setEaseFactor(double easeFactor) { this.easeFactor = easeFactor; }
+    public int getIntervalDays() { return intervalDays; }
+    public void setIntervalDays(int intervalDays) { this.intervalDays = intervalDays; }
+    public LocalDate getDueDate() { return dueDate; }
+    public void setDueDate(LocalDate dueDate) { this.dueDate = dueDate; }
+    public int getRepetitions() { return repetitions; }
+    public void setRepetitions(int repetitions) { this.repetitions = repetitions; }
+    public LocalDateTime getLastReviewedAt() { return lastReviewedAt; }
+    public void setLastReviewedAt(LocalDateTime lastReviewedAt) { this.lastReviewedAt = lastReviewedAt; }
 }

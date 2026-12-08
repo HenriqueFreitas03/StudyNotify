@@ -32,6 +32,12 @@ class RoadmapControllerTest {
     @MockBean
     private RoadmapService service;
 
+    @MockBean
+    private org.example.service.LinkCurationService linkCurationService;
+
+    @MockBean
+    private org.example.service.RoadmapCurationService roadmapCurationService;
+
     private RoadmapGraph.Node node() {
         return new RoadmapGraph.Node(1L, 2L, "HTTP", "desc", "TOPIC", 1, 1, 4.0,
                 "TODO", null, 9L, "https://docs", null);

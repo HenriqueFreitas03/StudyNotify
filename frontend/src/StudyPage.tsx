@@ -179,6 +179,11 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
   const [llmLoading, setLlmLoading] = useState(false);
   const [llmStatus, setLlmStatus] = useState<boolean | null>(null);
 
+  // search (I)
+  const [searchQ, setSearchQ] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [searchRes, setSearchRes] = useState<{topics:any[]; summaries:any[]; nodes:any[]}|null>(null);
+
   const question: Question | undefined = quiz[currentIndex];
   const summary = summaries.find((s) => s.id === summaryId) ?? summaries[0];
 
@@ -510,11 +515,15 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
   async function openSummaryReader(summaryId: number, title: string, docsUrl?: string) {
     try {
       const s = await api<Summary>(`/api/summaries/${summaryId}`);
-      setDocText(s.content || '');
+      const content = s.content && s.content.trim().length > 0
+        ? s.content
+        : 'Conteudo em preparacao para este topico.';
+      setDocText(content);
       setSelectedDocTitle(title || s.title);
       setViewerDocsUrl(docsUrl || s.sourceUrl || '');
     } catch {
-      setDocText('');
+      // resumo deletado/orfao ou erro de rede: nao quebrar o leitor
+      setDocText('Conteudo em preparacao para este topico.');
       setSelectedDocTitle(title);
       setViewerDocsUrl(docsUrl || '');
     }
@@ -582,6 +591,37 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
 
   const mm = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
   const ss = String(secondsLeft % 60).padStart(2, '0');
+  async function runSearch() {
+    const q = searchQ.trim();
+    if (q.length < 2) { setSearchRes(null); return; }
+    setSearching(true);
+    try {
+      const r = await api<any>(`/api/search?q=${encodeURIComponent(q)}`);
+      setSearchRes({ topics: r.topics || [], summaries: r.summaries || [], nodes: r.nodes || [] });
+    } catch {
+      setSearchRes({ topics: [], summaries: [], nodes: [] });
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  function exportProgress() {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      roadmapSlug: 'backend',
+      summaries: summaries.map(s => ({ id: s.id, title: s.title, topic: s.topic?.name ?? null })),
+      notes: notes.map(n => ({ id: n.id, title: n.title, content: n.content })),
+      flashcards: flashcards.map(f => ({ id: f.id, front: f.front, back: f.back, topic: f.topic?.name ?? null })),
+      sessions: sessions.map(s => ({ id: s.id, type: s.type, durationMinutes: s.durationMinutes, topic: s.topic?.name ?? null })),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `studynotify-backup-${new Date().toISOString().slice(0,10)}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
   const completenessById = new Map(completeness.map((c) => [c.id, c]));
   const completeCount = completeness.filter((c) => c.complete).length;
 
@@ -593,6 +633,50 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
           <span className="card__subtitle">Escolha um módulo abaixo</span>
         </div>
         <Tabs items={TABS} active={tab} onChange={setTab} label="Módulos de estudo" />
+      </Card>
+
+      <Card>
+        <div className="card__head">
+          <h2 className="card__title">Busca global</h2>
+          <div className="form-row" style={{ marginTop: 0 }}>
+            <Button variant="secondary" size="sm" onClick={exportProgress}>Exportar progresso</Button>
+          </div>
+        </div>
+        <div className="form-row" style={{ marginTop: 0 }}>
+          <input className="input" value={searchQ} onChange={(e) => setSearchQ(e.target.value)}
+            placeholder="Buscar topicos, resumos ou nos do roadmap..."
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } }} />
+          <Button onClick={runSearch} disabled={searching}>{searching ? 'Buscando...' : 'Buscar'}</Button>
+        </div>
+        {searchRes && (
+          <div className="list" style={{ marginTop: '0.75rem' }}>
+            {searchRes.topics.map((t:any) => (
+              <div key={`t-${t.id}`} className="list__item">
+                <Badge>Topico</Badge>
+                <span className="checklist__label">{t.name}</span>
+                <span className="status small">{t.description || ''}</span>
+              </div>
+            ))}
+            {searchRes.summaries.map((s:any) => (
+              <div key={`s-${s.id}`} className="list__item">
+                <Badge tone="info">Resumo</Badge>
+                <button type="button" className="list__btn" onClick={() => { openSummaryReader(s.id, s.title); }}>{s.title}</button>
+                <span className="status small">{s.topicName || ''}</span>
+              </div>
+            ))}
+            {searchRes.nodes.map((n:any) => (
+              <div key={`n-${n.id}`} className="list__item">
+                <Badge tone="warning">Roadmap</Badge>
+                <span className="checklist__label">{n.title}</span>
+                <span className="status small">{n.roadmapSlug || ''}</span>
+                {n.summaryId && <Button variant="secondary" size="sm" onClick={() => openSummaryReader(n.summaryId, n.title, n.docsUrl)}>Abrir</Button>}
+              </div>
+            ))}
+            {searchRes.topics.length===0 && searchRes.summaries.length===0 && searchRes.nodes.length===0 && (
+              <p className="status">Nenhum resultado.</p>
+            )}
+          </div>
+        )}
       </Card>
 
       {tab === 'questions' && (
@@ -853,7 +937,11 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
         <Card>
           <div className="card__head">
             <h2 className="card__title">Flashcards</h2>
-            <Badge>{flashcards.length}</Badge>
+            <div className="form-row" style={{ marginTop: 0 }}>
+              <Badge>{flashcards.length}</Badge>
+              <Button variant="secondary" size="sm" onClick={async () => { try { const d = await api<any[]>('/api/flashcards/due'); setFlashcards(d); } catch {} }}>Revisar hoje</Button>
+              <Button variant="ghost" size="sm" onClick={loadFlashcards}>Todos</Button>
+            </div>
           </div>
 
           {flashcards.length === 0 ? (
@@ -879,6 +967,12 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
                 >
                   <p className="flashcard__text">{flipped[f.id] ? f.back || '' : f.front}</p>
                   <span className="flashcard__meta">{f.topic?.name || ''}</span>
+                  {flipped[f.id] && (
+                    <div className="form-row" style={{ marginTop: '0.5rem' }} onClick={(e) => e.stopPropagation()}>
+                      <Button size="sm" variant="secondary" onClick={async () => { try { await api(`/api/flashcards/${f.id}/review`, { method:'POST', body: JSON.stringify({quality:2})}); await loadFlashcards(); } catch {} }}>Errei</Button>
+                      <Button size="sm" onClick={async () => { try { await api(`/api/flashcards/${f.id}/review`, { method:'POST', body: JSON.stringify({quality:4})}); await loadFlashcards(); } catch {} }}>Acertei</Button>
+                    </div>
+                  )}
                   <Button
                     variant="ghost"
                     size="sm"

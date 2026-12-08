@@ -30,6 +30,11 @@ public class FlashcardController {
     @GetMapping
     public List<Flashcard> list(@RequestParam(name = "topicId", required = false) Long topicId) { return service.findAll(topicId); }
 
+    @GetMapping("/due")
+    public List<Flashcard> due(@RequestParam(name = "topicId", required = false) Long topicId) {
+        return service.findDue(topicId);
+    }
+
     @GetMapping("/{id}")
     public Flashcard get(@PathVariable("id") Long id) { return service.findById(id); }
 
@@ -57,6 +62,18 @@ public class FlashcardController {
         Long topicId = body.containsKey("topicId") ? parseLong(body.get("topicId")) : null;
         Boolean clearTopic = body.containsKey("clearTopic") ? Boolean.parseBoolean(String.valueOf(body.get("clearTopic"))) : null;
         return service.update(id, front, back, difficulty, tags, topicId, clearTopic);
+    }
+
+    @PostMapping("/{id}/review")
+    public Flashcard review(@PathVariable("id") Long id, @RequestBody(required = false) Map<String, Object> body) {
+        Map<String, Object> b = body == null ? Map.of() : body;
+        int quality = 3;
+        Object q = b.get("quality");
+        if (q == null) q = b.get("grade");
+        if (q != null) {
+            try { quality = Integer.parseInt(String.valueOf(q)); } catch (NumberFormatException ignored) {}
+        }
+        return service.review(id, quality);
     }
 
     @DeleteMapping("/{id}")

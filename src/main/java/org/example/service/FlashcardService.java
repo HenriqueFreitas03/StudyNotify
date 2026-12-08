@@ -6,6 +6,8 @@ import org.example.repository.FlashcardRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -27,6 +29,16 @@ public class FlashcardService {
         return repository.findAll().stream()
                 .filter(f -> f.getTopic() != null && topicId.equals(f.getTopic().getId()))
                 .toList();
+    }
+
+    public List<Flashcard> findDue(Long topicId) {
+        LocalDate today = LocalDate.now();
+        if (topicId == null) return repository.findDue(today);
+        return repository.findDueByTopic(today, topicId);
+    }
+
+    public long countDue() {
+        return repository.countDue(LocalDate.now());
     }
 
     public Flashcard findById(Long id) {
@@ -52,6 +64,10 @@ public class FlashcardService {
         f.setBack(back);
         f.setDifficulty(normalizeDifficulty(difficulty));
         f.setTags(tags);
+        f.setDueDate(LocalDate.now());
+        f.setEaseFactor(2.5);
+        f.setIntervalDays(0);
+        f.setRepetitions(0);
         if (topicId != null) f.setTopic(topicService.findById(topicId));
         return repository.save(f);
     }
@@ -71,6 +87,32 @@ public class FlashcardService {
         if (tags != null) f.setTags(tags);
         if (Boolean.TRUE.equals(clearTopic)) f.setTopic(null);
         else if (topicId != null) f.setTopic(topicService.findById(topicId));
+        return repository.save(f);
+    }
+
+    /**
+     * SM-2 simplificado. quality: 0-5 (0=blackout, 3=ok, 5=perfect)
+     */
+    @Transactional
+    public Flashcard review(Long id, int quality) {
+        Flashcard f = findById(id);
+        int q = Math.max(0, Math.min(5, quality));
+        if (q < 3) {
+            f.setRepetitions(0);
+            f.setIntervalDays(1);
+        } else {
+            int reps = f.getRepetitions();
+            int nextInterval;
+            if (reps == 0) nextInterval = 1;
+            else if (reps == 1) nextInterval = 6;
+            else nextInterval = Math.max(1, (int) Math.round(f.getIntervalDays() * f.getEaseFactor()));
+            f.setRepetitions(reps + 1);
+            f.setIntervalDays(nextInterval);
+        }
+        double ef = f.getEaseFactor() + (0.1 - (5 - q) * (0.08 + (5 - q) * 0.02));
+        f.setEaseFactor(Math.max(1.3, ef));
+        f.setDueDate(LocalDate.now().plusDays(Math.max(1, f.getIntervalDays())));
+        f.setLastReviewedAt(LocalDateTime.now());
         return repository.save(f);
     }
 

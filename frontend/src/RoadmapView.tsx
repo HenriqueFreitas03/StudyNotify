@@ -260,18 +260,43 @@ export default function RoadmapView({ onOpenSummary }: Props) {
                     <span className="roadmap-progress__bar" style={{ width: `${percent}%` }} />
                   </div>
 
-                  <div className="roadmap-track">
+                  <div
+                    className="roadmap-track"
+                    role="list"
+                    aria-label={`Topicos de ${group.section?.title ?? 'Geral'}`}
+                    onKeyDown={(e) => {
+                      const keys = ['ArrowDown','ArrowUp','Home','End'];
+                      if (!keys.includes(e.key)) return;
+                      const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button.roadmap-node'));
+                      const idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
+                      if (idx < 0 && (e.key === 'ArrowDown' || e.key === 'Home')) { e.preventDefault(); buttons[0]?.focus(); return; }
+                      if (idx < 0) return;
+                      e.preventDefault();
+                      if (e.key === 'ArrowDown') buttons[Math.min(buttons.length - 1, idx + 1)]?.focus();
+                      if (e.key === 'ArrowUp') buttons[Math.max(0, idx - 1)]?.focus();
+                      if (e.key === 'Home') buttons[0]?.focus();
+                      if (e.key === 'End') buttons[buttons.length - 1]?.focus();
+                    }}
+                  >
                     {group.topics.map((node) => {
                       const isNext = next?.id === node.id;
                       return (
                         <button
                           key={node.id}
                           type="button"
+                          role="listitem"
                           className={`roadmap-node roadmap-node--${node.status.toLowerCase()} ${
                             isNext ? 'is-next' : ''
                           }`}
                           onClick={() => setSelectedId(node.id)}
-                          aria-label={`${node.title} (${STATUS_LABEL[node.status] ?? node.status})`}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setSelectedId(node.id);
+                            }
+                          }}
+                          aria-label={`${node.title} (${STATUS_LABEL[node.status] ?? node.status})${isNext ? ', proximo recomendado' : ''}`}
+                          aria-current={isNext ? 'true' : undefined}
                         >
                           <span className="roadmap-node__dot" aria-hidden="true" />
                           <span className="roadmap-node__body">

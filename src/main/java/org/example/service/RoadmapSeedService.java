@@ -1,30 +1,40 @@
 package org.example.service;
 
 import org.example.entity.Roadmap;
+import org.example.entity.RoadmapItem;
 import org.example.entity.RoadmapNode;
 import org.example.entity.Summary;
+import org.example.repository.RoadmapItemRepository;
 import org.example.repository.RoadmapNodeRepository;
 import org.example.repository.RoadmapRepository;
 import org.example.repository.SummaryRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
 public class RoadmapSeedService {
 
+    private static final String DEFAULT_ROADMAP_SLUG = "roadmap-geral";
+    private static final String DEFAULT_ROADMAP_TITLE = "Roadmap Geral";
+
     private final RoadmapRepository roadmapRepository;
     private final RoadmapNodeRepository nodeRepository;
     private final SummaryRepository summaryRepository;
+    private final RoadmapItemRepository roadmapItemRepository;
 
     public RoadmapSeedService(RoadmapRepository roadmapRepository,
                               RoadmapNodeRepository nodeRepository,
-                              SummaryRepository summaryRepository) {
+                              SummaryRepository summaryRepository,
+                              RoadmapItemRepository roadmapItemRepository) {
         this.roadmapRepository = roadmapRepository;
         this.nodeRepository = nodeRepository;
         this.summaryRepository = summaryRepository;
+        this.roadmapItemRepository = roadmapItemRepository;
     }
 
     @jakarta.annotation.PostConstruct
@@ -39,6 +49,7 @@ public class RoadmapSeedService {
 
     @Transactional
     public void seedAll() {
+        migrateLegacyRoadmapItems();
         for (RoadmapDef def : definitions()) {
             Roadmap roadmap = upsertRoadmap(def);
             RoadmapNode previous = null;
@@ -55,6 +66,91 @@ public class RoadmapSeedService {
                     previous = node;
                 }
             }
+        }
+    }
+
+    /**
+     * Migra RoadmapItem legado (flat, por horas) para nos TOPIC sob um roadmap default.
+     * Idempotente: nao sobrescreve nos existentes e nao apaga dados legados.
+     */
+    void migrateLegacyRoadmapItems() {
+        List<RoadmapItem> items = roadmapItemRepository.findAll();
+        if (items == null || items.isEmpty()) return;
+
+        Roadmap roadmap = upsertRoadmap(new RoadmapDef(DEFAULT_ROADMAP_SLUG, DEFAULT_ROADMAP_TITLE,
+                "Migrado automaticamente dos dados legados de roadmap.", "GERAL", List.of()));
+
+        Map<String, List<RoadmapItem>> byArea = new LinkedHashMap<>();
+        for (RoadmapItem item : items) {
+            String area = normalizeArea(item.getArea());
+            byArea.computeIfAbsent(area, k -> new java.util.ArrayList<>()).add(item);
+        }
+
+        int order = (int) nodeRepository.countByRoadmap_Id(roadmap.getId());
+        for (Map.Entry<String, List<RoadmapItem>> entry : byArea.entrySet()) {
+            String area = entry.getKey();
+            RoadmapNode section = upsertNode(roadmap, null, null, area,
+                    "Itens migrados da area " + area, RoadmapService.KIND_SECTION,
+                    order++, 0, 0, null, null);
+            for (RoadmapItem item : entry.getValue()) {
+                String title = item.getTitle() == null || item.getTitle().isBlank()
+                        ? "Item legado " + item.getId()
+                        : item.getTitle().trim();
+                RoadmapNode existing = nodeRepository
+                        .findByRoadmap_IdAndTitleIgnoreCase(roadmap.getId(), title)
+                        .orElse(null);
+                if (existing != null) {
+                    mergeLegacyStatus(existing, item);
+                    if (existing.getSummary() == null) {
+                        existing.setSummary(resolveSummary(new TopicDef(title,
+                                "Conteudo migrado do roadmap legado (" + area + ").", null)));
+                    }
+                    nodeRepository.save(existing);
+                    continue;
+                }
+                Summary summary = resolveSummary(new TopicDef(title,
+                        "Conteudo migrado do roadmap legado (" + area + ").",
+                        null));
+                RoadmapNode node = new RoadmapNode();
+                node.setRoadmap(roadmap);
+                node.setParent(section);
+                node.setSummary(summary);
+                node.setTitle(title);
+                node.setDescription("Conteudo migrado do roadmap legado (" + area + ").");
+                node.setKind(RoadmapService.KIND_TOPIC);
+                node.setLevel(1);
+                node.setOrderIndex(order++);
+                node.setHoursEstimated(item.getHoursEstimated() > 0 ? item.getHoursEstimated() : 0);
+                node.setStatus(legacyStatus(item));
+                node.setCompletedAt(item.isCompleted() ? java.time.LocalDateTime.now() : null);
+                nodeRepository.save(node);
+            }
+        }
+    }
+
+    private static String normalizeArea(String area) {
+        if (area == null || area.isBlank()) return "GERAL";
+        return area.trim().toUpperCase();
+    }
+
+    private static String legacyStatus(RoadmapItem item) {
+        if (item.isCompleted()) return RoadmapService.STATUS_DONE;
+        if (item.getHoursDone() > 0) return RoadmapService.STATUS_IN_PROGRESS;
+        return RoadmapService.STATUS_TODO;
+    }
+
+    private static void mergeLegacyStatus(RoadmapNode node, RoadmapItem item) {
+        if (RoadmapService.STATUS_DONE.equals(node.getStatus())) return;
+        String legacy = legacyStatus(item);
+        if (RoadmapService.STATUS_DONE.equals(legacy)) {
+            node.setStatus(RoadmapService.STATUS_DONE);
+            node.setCompletedAt(java.time.LocalDateTime.now());
+        } else if (RoadmapService.STATUS_IN_PROGRESS.equals(legacy)
+                && RoadmapService.STATUS_TODO.equals(node.getStatus())) {
+            node.setStatus(RoadmapService.STATUS_IN_PROGRESS);
+        }
+        if (node.getSummary() == null) {
+            // summary sera preenchido pelo caller quando necessario
         }
     }
 
@@ -165,7 +261,7 @@ public class RoadmapSeedService {
                         s("React e TypeScript",
                                 t("React: componentes e hooks", "Componentes funcionais, estado, efeitos e composicao.", "https://react.dev/learn"),
                                 t("TypeScript: tipos e generics", "Tipagem, interfaces, generics e narrowing seguro.", "https://www.typescriptlang.org/docs/handbook/intro.html"),
-                                t("Estado e data fetching", "Estado local/global, cache de dados e invalidação.", "https://tanstack.com/query/latest/docs/framework/react/overview")),
+                                t("Estado e data fetching", "Estado local/global, cache de dados e invalidaÃ§Ã£o.", "https://tanstack.com/query/latest/docs/framework/react/overview")),
                         s("Qualidade e entrega",
                                 t("Testes de frontend", "Testes de componentes e comportamento com Vitest/Testing Library.", "https://vitest.dev/guide/"),
                                 t("Build, performance e deploy", "Bundle, code splitting, metricas e publicacao.", "https://vitejs.dev/guide/"))),
@@ -208,3 +304,5 @@ public class RoadmapSeedService {
                                 t("Fine-tuning vs RAG vs prompts", "Quando ajustar o modelo, usar RAG ou apenas prompts.", "https://platform.openai.com/docs/guides/fine-tuning"))));
     }
 }
+
+

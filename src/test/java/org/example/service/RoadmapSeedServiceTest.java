@@ -3,6 +3,7 @@ package org.example.service;
 import org.example.entity.Roadmap;
 import org.example.entity.RoadmapNode;
 import org.example.entity.Summary;
+import org.example.repository.RoadmapItemRepository;
 import org.example.repository.RoadmapNodeRepository;
 import org.example.repository.RoadmapRepository;
 import org.example.repository.SummaryRepository;
@@ -34,11 +35,15 @@ class RoadmapSeedServiceTest {
     @Mock
     private SummaryRepository summaryRepository;
 
+    @Mock
+    private RoadmapItemRepository roadmapItemRepository;
+
     @InjectMocks
     private RoadmapSeedService service;
 
     @Test
     void seedAll_createsFiveRoadmapsAndTheirNodes() {
+        when(roadmapItemRepository.findAll()).thenReturn(java.util.List.of());
         when(roadmapRepository.findBySlugIgnoreCase(anyString())).thenReturn(Optional.empty());
         when(roadmapRepository.save(any(Roadmap.class))).thenAnswer(i -> i.getArgument(0));
         when(nodeRepository.findByRoadmap_IdAndTitleIgnoreCase(any(), anyString())).thenReturn(Optional.empty());
@@ -56,6 +61,7 @@ class RoadmapSeedServiceTest {
 
     @Test
     void seedAll_createsMissingSummaries() {
+        when(roadmapItemRepository.findAll()).thenReturn(java.util.List.of());
         when(roadmapRepository.findBySlugIgnoreCase(anyString())).thenReturn(Optional.empty());
         when(roadmapRepository.save(any(Roadmap.class))).thenAnswer(i -> i.getArgument(0));
         when(nodeRepository.findByRoadmap_IdAndTitleIgnoreCase(any(), anyString())).thenReturn(Optional.empty());

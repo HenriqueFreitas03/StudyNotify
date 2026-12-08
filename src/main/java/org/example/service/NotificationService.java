@@ -2,6 +2,7 @@ package org.example.service;
 
 import org.example.entity.ChecklistItem;
 import org.example.repository.ChecklistItemRepository;
+import org.example.repository.FlashcardRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,6 +27,7 @@ public class NotificationService {
 
     private final ChecklistItemRepository checklistRepository;
     private final EmailQueueService emailQueueService;
+    private final FlashcardRepository flashcardRepository;
     private final List<SseEmitter> emitters = new CopyOnWriteArrayList<>();
     private final AtomicReference<Notification> active = new AtomicReference<>();
     private final AtomicLong counter = new AtomicLong();
@@ -50,9 +52,11 @@ public class NotificationService {
     private String notificationTimeRaw;
 
     public NotificationService(ChecklistItemRepository checklistRepository,
-                               EmailQueueService emailQueueService) {
+                               EmailQueueService emailQueueService,
+                               FlashcardRepository flashcardRepository) {
         this.checklistRepository = checklistRepository;
         this.emailQueueService = emailQueueService;
+        this.flashcardRepository = flashcardRepository;
     }
 
     @jakarta.annotation.PostConstruct
@@ -85,7 +89,7 @@ public class NotificationService {
             broadcast("notification", current);
             return;
         }
-        Notification n = new Notification(counter.incrementAndGet(), title, message, LocalDateTime.now());
+        Notification n = new Notification(counter.incrementAndGet(), title, buildMessage(), LocalDateTime.now());
         active.set(n);
         broadcast("notification", n);
         sendEmail(n);
@@ -116,11 +120,22 @@ public class NotificationService {
     }
 
     private void fireNotification() {
-        Notification n = new Notification(counter.incrementAndGet(), title, message, LocalDateTime.now());
+        Notification n = new Notification(counter.incrementAndGet(), title, buildMessage(), LocalDateTime.now());
         active.set(n);
         broadcast("notification", n);
         sendEmail(n);
         log.info("Scheduled study notification #{} broadcast to {} client(s)", n.id(), emitters.size());
+    }
+
+    private String buildMessage() {
+        try {
+            long due = flashcardRepository == null ? 0 : flashcardRepository.countDue(java.time.LocalDate.now());
+            if (due > 0) {
+                return message + " Voce tem " + due + " flashcard(s) para revisar hoje.";
+            }
+        } catch (Exception ignored) {
+        }
+        return message;
     }
 
     private void sendEmail(Notification n) {
