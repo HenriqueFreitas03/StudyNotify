@@ -643,9 +643,82 @@ Objetivo: evoluir o roadmap atual (flat, por horas) para **multiplos grafos de e
 
 
 
-Próximos passos recomendados (prioridade)
-1. Corrigir FK de exclusão de Summary vinculado a roadmap (+ erro visível no frontend).
-2. Tornar seed observável/atômico (orquestrador/ApplicationReadyEvent/transação real, log de falha) e proteger unicidade (roadmap_id,title).
-3. Definir migração/compatibilidade do RoadmapItem legado e do endpoint antigo.
-4. Tratar race/stale no RoadmapView e no widget (abort/request-id; recarregar ao voltar).
-5. Decidir curadoria real dos summaries de System Design/IA (ou marcar como não-curado) e completar o visual de grafo/conectores se quiser aderência literal ao roadmap.sh.
+## Etapa J - Fluxo guiado por metas (proposto)
+Objetivo: transformar o "Hoje" atual (1 resumo + N questoes + 1 exercicio, sem persistencia de progresso) em um **plano de estudo executavel e mensuravel**, com metas diarias/semanais e progresso por tarefa, ligando de ponta a ponta: no do roadmap -> topico -> resumo -> questoes -> exercicio.
+
+### Problemas atuais
+- `RoadmapNode` liga apenas a `Summary` (que pode ter `topic` nulo); questoes/exercicios caem em `findAll` quando o topico nao resolve (pode trazer conteudo de outro tema).
+- `StudyPlanService.today()` monta um payload sem progresso, sem persistencia e sem acao de conclusao; a UI nao consome `/api/study-plan/today`.
+- Nao existe registro de paginas lidas, exercicios concluidos nem "meta batida no dia".
+- Cobertura de conteudo e desigual: nem todo no tem resumo CCS, N questoes e 1 exercicio.
+
+### Modelo de dados
+- `RoadmapNode.topic` (FK nullable): vinculo explicito no -> topico; fallback via `Summary.topic`. Permite resolver questoes/exercicios/flashcards por topico sem `findAll`.
+- `StudyGoal` (evoluir): `dailyPages` (default 6), `dailyQuestions` (10), `dailyExercises` (1), `weeklyNodes` (5), `dailyMinutes`, `roadmapSlug`.
+- `StudyPlan` (1 por dia): id, date, roadmapSlug, nodeId, goalId, status (`PLANNED`/`ACTIVE`/`DONE`), createdAt; unico por (date, roadmapSlug).
+- `StudyPlanTask`: id, plan, type (`READ_CONTENT` | `ANSWER_QUESTIONS` | `DO_EXERCISE` | `REVIEW_FLASHCARDS` | `COMPLETE_NODE`), targetCount, progressCount, status (`PENDING`/`IN_PROGRESS`/`DONE`), summaryId, exerciseId, topicId, orderIndex.
+- `ReadingProgress`: summaryId (unique), currentPage, totalPages, status (`NOT_STARTED`/`READING`/`DONE`), updatedAt; `totalPages` calculado por `charsPerPage` (default 4000, igual ao frontend).
+- `ExerciseCompletion`: exerciseId (unique), completedAt, note/url nullable.
+
+### Backend
+- `StudyPlanService` (evoluir): `today(slug)` cria/reaproveita o plano do dia, resolve `nextRecommended`, monta tarefas a partir da meta e devolve `done/target`, `percent` e acoes. `refresh(planId)` recalcula progresso.
+- `ReadingProgressService`: `page(summaryId, page)`, `complete(summaryId)`, `progress(summaryId)`; alimenta `READ_CONTENT`.
+- `ExerciseCompletionService`: `complete(exerciseId, note)`, `undo(exerciseId)`; alimenta `DO_EXERCISE`.
+- Progresso de questoes derivado de `QuestionAttempt` do dia filtrado pelo topico do plano (sem nova tabela).
+- Auto-conclusao: todas as tarefas DONE -> no e plano DONE (idempotente; nao rebaixa no ja DONE).
+- Endpoints:
+  - `GET /api/study-plan/today?slug=` (payload novo: goal, plan, tasks[], progress, nextNode, stats)
+  - `POST /api/study-plan/refresh`
+  - `POST /api/study-plan/tasks/{id}/progress {delta}` (ajuste manual)
+  - `GET|POST /api/reading-progress/{summaryId}`, `POST /api/reading-progress/{summaryId}/complete`
+  - `POST /api/exercises/{id}/complete`, `DELETE /api/exercises/{id}/complete`
+  - `GET /api/content/coverage` (por no/topico: resumo completo, N questoes, exercicios) e `POST /api/content/coverage/fill`
+
+### Conteudo por tema (mais conteudo)
+- Cada no do roadmap deve ter: (a) resumo CCS completo, (b) >= 5 questoes com gabarito comentado, (c) >= 1 exercicio com enunciado/starter/solucao, (d) >= 3 flashcards.
+- `CuratedContentSeedService`/`ComprehensiveContentSeedService`: expandir mapas por topico e criar topicos para trilhas sem base (system-design, engenharia-software-ia).
+- `RoadmapSeedService`: ao criar no, setar `topic` (criar/reaproveitar topico pelo titulo) alem de `summary`; idempotente.
+
+### Frontend
+- Nova aba "Hoje" (ou card fixo no topo): tarefas do plano com barra de progresso, botoes de acao ("Ler conteudo", "Praticar questoes", "Fazer exercicio") e percentual do dia.
+- `PaginatedText` reporta a pagina atual (`onPageChange`), persiste via `/api/reading-progress` e expoe "Concluir leitura".
+- Modal do no no roadmap: secao "Trilha deste tema" com resumo, N questoes, exercicio e status de cada etapa (stepper).
+- Aba Exercicios: "Marcar como concluido" + filtro por topico/no. Aba Resumos: "Pagina X/Y" e "Lido".
+- Dashboard: meta do dia (paginas, questoes, exercicios), streak e % do dia.
+
+### Arquivos (criar/alterar)
+- entity: `StudyPlan.java`, `StudyPlanTask.java`, `ReadingProgress.java`, `ExerciseCompletion.java`; alterar `RoadmapNode.java` (topic), `StudyGoal.java` (metas).
+- repository: `StudyPlanRepository`, `StudyPlanTaskRepository`, `ReadingProgressRepository`, `ExerciseCompletionRepository`.
+- service: `StudyPlanService` (evoluir), `ReadingProgressService`, `ExerciseCompletionService`, `ContentCoverageService` (evoluir), `RoadmapSeedService`/`CuratedContentSeedService` (topic + conteudo).
+- controller: `StudyPlanController` (evoluir), `ReadingProgressController`, `ExerciseController` (complete), `ContentController` (coverage).
+- dto: `StudyPlanToday` (incluir `plan`/`tasks`).
+- frontend: `StudyPage.tsx`, `RoadmapView.tsx`, `components/PaginatedText.tsx`, `components/StudyTaskList.tsx` (novo), `styles.css`.
+- testes: `StudyPlanServiceTest`, `ReadingProgressServiceTest`, `ExerciseCompletionServiceTest`, `ContentCoverageServiceTest`, `StudyPlanControllerTest`, `RoadmapSeedServiceTest` (vinculo com topico).
+
+### Edge cases
+- No sem topico/resumo: plano nao quebra; `READ_CONTENT` vira "conteudo em preparacao" e nao bloqueia as demais tarefas.
+- Topico com menos questoes que a meta: `targetCount` ajustado ao disponivel (nunca tarefa impossivel).
+- Resumo sem topic: fallback por `node.topic`.
+- Leitura: `totalPages` muda se o conteudo for enriquecido -> recalcular e limitar `currentPage`.
+- Plano de outro dia: `today` cria novo plano; o anterior fica como historico e nao e recriado.
+- Tentativas de questao fora do dia/topico nao contam.
+- Duplicidade: `ExerciseCompletion` unico por exerciseId, `ReadingProgress` unico por summaryId, `StudyPlan` unico por (date, slug).
+- Seed idempotente: rodar N vezes nao duplica topicos, nos, resumos, questoes, exercicios.
+- Nao rebaixar no DONE; concluir plano nao desmarca tarefas.
+
+### Etapas incrementais
+- [ ] J1 - Modelo e vinculos: `RoadmapNode.topic`, metas em `StudyGoal`, entities/repos, compatibilidade `ddl-auto=update`. Testes unitarios.
+- [ ] J2 - Plano do dia: `StudyPlanService.today` com tarefas e progresso; endpoints GET/POST; testes de service/controller.
+- [ ] J3 - Progresso de execucao: reading/exercise/questoes (attempts) e auto-DONE do no; testes.
+- [ ] J4 - UI "Hoje" + stepper no roadmap + leitor com paginas; `npm run build`.
+- [ ] J5 - Cobertura de conteudo: 100% dos nos com resumo CCS + 5 questoes + 1 exercicio + 3 flashcards; endpoint coverage/fill; testes.
+
+### Criterios de aceite
+- [ ] `GET /api/study-plan/today` retorna plano persistido com tarefas, `target`, `progress`, `percent` e acoes.
+- [ ] Ler N paginas atualiza `READ_CONTENT` e persiste entre recargas/restart.
+- [ ] Responder N questoes do topico do dia atualiza `ANSWER_QUESTIONS` (somente tentativas do dia/topico).
+- [ ] Concluir o exercicio designado atualiza `DO_EXERCISE`.
+- [ ] Todas as tarefas DONE -> no vira DONE e plano vira DONE (idempotente).
+- [ ] Relatorio de coverage mostra 100% dos nos com resumo CCS, >= 5 questoes e >= 1 exercicio.
+- [ ] `mvn test` e `npm run build` sem regressao.
+---
