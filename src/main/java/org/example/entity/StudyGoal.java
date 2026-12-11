@@ -22,6 +22,15 @@ public class StudyGoal {
     @Column(name = "weekly_nodes", nullable = false)
     private int weeklyNodes = 5;
 
+    @Column(name = "daily_pages", nullable = false, columnDefinition = "integer default 6")
+    private int dailyPages = 6;
+
+    @Column(name = "daily_questions", nullable = false, columnDefinition = "integer default 10")
+    private int dailyQuestions = 10;
+
+    @Column(name = "daily_exercises", nullable = false, columnDefinition = "integer default 1")
+    private int dailyExercises = 1;
+
     @Column(name = "updated_at")
     private LocalDateTime updatedAt = LocalDateTime.now();
 
@@ -35,6 +44,12 @@ public class StudyGoal {
     public void setWeeklyHours(int weeklyHours) { this.weeklyHours = weeklyHours; }
     public int getWeeklyNodes() { return weeklyNodes; }
     public void setWeeklyNodes(int weeklyNodes) { this.weeklyNodes = weeklyNodes; }
+    public int getDailyPages() { return dailyPages; }
+    public void setDailyPages(int dailyPages) { this.dailyPages = dailyPages; }
+    public int getDailyQuestions() { return dailyQuestions; }
+    public void setDailyQuestions(int dailyQuestions) { this.dailyQuestions = dailyQuestions; }
+    public int getDailyExercises() { return dailyExercises; }
+    public void setDailyExercises(int dailyExercises) { this.dailyExercises = dailyExercises; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
 }

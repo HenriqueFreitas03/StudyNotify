@@ -42,6 +42,15 @@ interface Topic {
   color?: string;
 }
 
+interface StudyToday {
+  roadmapSlug: string;
+  plan?: { id: number; status: string; percent: number; doneTasks: number; totalTasks: number } | null;
+  planProgress?: { done: number; target: number; percent: number };
+  tasks?: { id: number; type: string; status: string }[];
+  goal?: { dailyPages?: number; dailyQuestions?: number; dailyExercises?: number };
+  stats?: { streakDays?: number; focusMinutesToday?: number };
+}
+
 interface DashboardSummary {
   profileName: string;
   topicsCount: number;
@@ -58,6 +67,7 @@ export default function App() {
   const [studyTab, setStudyTab] = useState<StudyTab>('questions');
   const [nextRoadmap, setNextRoadmap] = useState<RoadmapNode | null>(null);
   const [roadmapProgress, setRoadmapProgress] = useState<RoadmapProgress | null>(null);
+  const [todayPlan, setTodayPlan] = useState<StudyToday | null>(null);
   const [items, setItems] = useState<ChecklistItem[]>([]);
   const [conn, setConn] = useState(false);
   const [connText, setConnText] = useState('conectando...');
@@ -146,6 +156,13 @@ export default function App() {
       /* ignore */
     }
   }
+  async function loadTodayPlan() {
+    try {
+      setTodayPlan(await api<StudyToday>('/api/study-plan/today'));
+    } catch {
+      /* ignore */
+    }
+  }
   async function addTopic() {
     const name = newTopicName.trim();
     if (!name) return;
@@ -187,6 +204,7 @@ export default function App() {
     loadDashboard();
     loadTopics();
     loadRoadmapWidget();
+    loadTodayPlan();
 
     const es = new EventSource('/api/notifications/stream');
     es.onopen = () => {
@@ -587,8 +605,39 @@ export default function App() {
                   ) : (
                     <p className="status">Trilha concluida ou indisponivel.</p>
                   )}
+                  {todayPlan?.planProgress && (
+                    <div style={{ marginTop: '0.75rem' }}>
+                      <span className="status">
+                        Meta do dia: {todayPlan.planProgress.done}/{todayPlan.planProgress.target} tarefas (
+                        {(todayPlan.planProgress.percent ?? 0).toFixed(0)}%)
+                        {todayPlan.stats?.streakDays ? ` - streak ${todayPlan.stats.streakDays} dias` : ''}
+                      </span>
+                      <div
+                        className="roadmap-progress roadmap-progress--sm"
+                        role="progressbar"
+                        aria-valuenow={todayPlan.planProgress.percent}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-label="Progresso da meta do dia"
+                      >
+                        <span
+                          className="roadmap-progress__bar"
+                          style={{ width: `${todayPlan.planProgress.percent}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
                   <div className="form-row">
                     <Button
+                      onClick={() => {
+                        setStudyTab('today');
+                        setView('study');
+                      }}
+                    >
+                      Abrir Hoje
+                    </Button>
+                    <Button
+                      variant="secondary"
                       onClick={() => {
                         setStudyTab('roadmaps');
                         setView('study');

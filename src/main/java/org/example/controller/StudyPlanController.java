@@ -24,6 +24,29 @@ public class StudyPlanController {
         return planService.today(slug);
     }
 
+    @PostMapping("/refresh")
+    public Map<String, Object> refresh(
+            @RequestParam(name = "planId", required = false) Long planId,
+            @RequestParam(name = "slug", required = false) String slug,
+            @RequestBody(required = false) Map<String, Object> body) {
+        Map<String, Object> b = body == null ? Map.of() : body;
+        Long effectivePlanId = planId != null ? planId : parseLong(b.get("planId"));
+        if (effectivePlanId != null) {
+            return planService.refresh(effectivePlanId);
+        }
+        String effectiveSlug = slug != null ? slug : asString(b.get("slug"));
+        planService.refreshToday();
+        return planService.today(effectiveSlug);
+    }
+
+    @PostMapping("/tasks/{id}/progress")
+    public Map<String, Object> taskProgress(@PathVariable("id") Long id,
+                                            @RequestBody(required = false) Map<String, Object> body) {
+        Map<String, Object> b = body == null ? Map.of() : body;
+        Integer delta = parseInt(b.get("delta"));
+        return planService.adjustTaskProgress(id, delta == null ? 1 : delta);
+    }
+
     @GetMapping("/goal")
     public StudyGoal goal() {
         return goalService.get();
@@ -36,11 +59,23 @@ public class StudyPlanController {
                 b.get("roadmapSlug") == null ? null : String.valueOf(b.get("roadmapSlug")),
                 parseInt(b.get("dailyMinutes")),
                 parseInt(b.get("weeklyHours")),
-                parseInt(b.get("weeklyNodes")));
+                parseInt(b.get("weeklyNodes")),
+                parseInt(b.get("dailyPages")),
+                parseInt(b.get("dailyQuestions")),
+                parseInt(b.get("dailyExercises")));
     }
 
     private static Integer parseInt(Object obj) {
         if (obj == null) return null;
         try { return Integer.parseInt(String.valueOf(obj)); } catch (NumberFormatException e) { return null; }
+    }
+
+    private static Long parseLong(Object obj) {
+        if (obj == null) return null;
+        try { return Long.parseLong(String.valueOf(obj)); } catch (NumberFormatException e) { return null; }
+    }
+
+    private static String asString(Object obj) {
+        return obj == null ? null : String.valueOf(obj);
     }
 }

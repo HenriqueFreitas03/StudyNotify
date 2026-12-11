@@ -59,6 +59,10 @@ public class RoadmapNode {
     @JoinColumn(name = "summary_id")
     private Summary summary;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "topic_id")
+    private Topic topic;
+
     @Column(name = "docs_url", length = 1000)
     private String docsUrl;
 
@@ -92,6 +96,8 @@ public class RoadmapNode {
     public void setPrerequisite(RoadmapNode prerequisite) { this.prerequisite = prerequisite; }
     public Summary getSummary() { return summary; }
     public void setSummary(Summary summary) { this.summary = summary; }
+    public Topic getTopic() { return topic; }
+    public void setTopic(Topic topic) { this.topic = topic; }
     public String getDocsUrl() { return docsUrl; }
     public void setDocsUrl(String docsUrl) { this.docsUrl = docsUrl; }
     public LocalDateTime getCompletedAt() { return completedAt; }

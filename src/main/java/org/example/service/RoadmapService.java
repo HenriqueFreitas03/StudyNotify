@@ -256,6 +256,7 @@ public class RoadmapService {
                 node.getStatus(),
                 node.getPrerequisite() == null ? null : node.getPrerequisite().getId(),
                 node.getSummary() == null ? null : node.getSummary().getId(),
+                node.getTopic() == null ? null : node.getTopic().getId(),
                 node.getDocsUrl(),
                 node.getCompletedAt() == null ? null : node.getCompletedAt().toString()
         );

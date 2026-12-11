@@ -22,6 +22,7 @@ public record RoadmapGraph(
             String status,
             Long prerequisiteId,
             Long summaryId,
+            Long topicId,
             String docsUrl,
             String completedAt
     ) {

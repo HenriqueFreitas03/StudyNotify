@@ -7,6 +7,7 @@ import EmptyState from './components/EmptyState';
 import Modal from './components/Modal';
 import RoadmapView from './RoadmapView';
 import PaginatedText from './components/PaginatedText';
+import StudyTaskList, { type StudyPlanPayload, type StudyTask } from './components/StudyTaskList';
 import Tabs from './components/Tabs';
 import { IconPlus, IconX } from './components/icons';
 
@@ -95,8 +96,17 @@ interface StudySession {
   type: string;
   topic?: { id: number; name: string } | null;
 }
+interface ReadingProgress {
+  summaryId: number;
+  currentPage: number;
+  totalPages: number;
+  status: string;
+  done: boolean;
+  percent: number;
+}
 
 export type StudyTab =
+  | 'today'
   | 'questions'
   | 'roadmaps'
   | 'summaries'
@@ -107,6 +117,7 @@ export type StudyTab =
   | 'notes';
 
 const TABS = [
+  { id: 'today', label: 'Hoje' },
   { id: 'questions', label: 'Questões' },
   { id: 'roadmaps', label: 'Roadmap' },
   { id: 'summaries', label: 'Resumos' },
@@ -183,6 +194,13 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
   const [searchQ, setSearchQ] = useState('');
   const [searching, setSearching] = useState(false);
   const [searchRes, setSearchRes] = useState<{topics:any[]; summaries:any[]; nodes:any[]}|null>(null);
+
+  // J - plano do dia / progresso
+  const [planToday, setPlanToday] = useState<StudyPlanPayload | null>(null);
+  const [planLoading, setPlanLoading] = useState(false);
+  const [reading, setReading] = useState<Record<number, ReadingProgress>>({});
+  const [viewerSummaryId, setViewerSummaryId] = useState<number | null>(null);
+  const [completedExercises, setCompletedExercises] = useState<Set<number>>(new Set());
 
   const question: Question | undefined = quiz[currentIndex];
   const summary = summaries.find((s) => s.id === summaryId) ?? summaries[0];
@@ -282,6 +300,35 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
       /* ignore */
     }
   }
+  async function loadPlanToday(slug?: string) {
+    setPlanLoading(true);
+    try {
+      const qs = slug ? `?slug=${encodeURIComponent(slug)}` : '';
+      setPlanToday(await api<StudyPlanPayload>(`/api/study-plan/today${qs}`));
+    } catch {
+      /* ignore */
+    } finally {
+      setPlanLoading(false);
+    }
+  }
+  async function loadReadingProgress() {
+    try {
+      const data = await api<ReadingProgress[]>('/api/reading-progress');
+      const map: Record<number, ReadingProgress> = {};
+      for (const rp of data) map[rp.summaryId] = rp;
+      setReading(map);
+    } catch {
+      /* ignore */
+    }
+  }
+  async function loadExerciseCompletions() {
+    try {
+      const ids = await api<number[]>('/api/exercises/completions');
+      setCompletedExercises(new Set(ids));
+    } catch {
+      /* ignore */
+    }
+  }
 
   useEffect(() => {
     loadTopics();
@@ -294,6 +341,9 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
     loadNotes();
     loadSessions();
     loadExercises();
+    loadPlanToday();
+    loadReadingProgress();
+    loadExerciseCompletions();
     try {
       api<{ enabled: boolean }>('/api/llm/status')
         .then((r) => setLlmStatus(r.enabled))
@@ -377,6 +427,7 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
       if (r.correct) setScore((s) => s + 1);
       setResult(r);
       await loadMetrics();
+      await loadPlanToday(planToday?.roadmapSlug);
     } catch {
       /* ignore */
     }
@@ -500,6 +551,7 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
     setDocText(text);
     setSelectedDocTitle(title);
     setViewerDocsUrl('');
+    setViewerSummaryId(null);
     setViewerOpen(true);
   }
   async function viewDocText(id: number) {
@@ -513,6 +565,13 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
     }
   }
   async function openSummaryReader(summaryId: number, title: string, docsUrl?: string) {
+    setViewerSummaryId(summaryId);
+    try {
+      const rp = await api<ReadingProgress>(`/api/reading-progress/${summaryId}`);
+      setReading((prev) => ({ ...prev, [summaryId]: rp }));
+    } catch {
+      /* progresso indisponivel: leitor abre na pagina 1 */
+    }
     try {
       const s = await api<Summary>(`/api/summaries/${summaryId}`);
       const content = s.content && s.content.trim().length > 0
@@ -622,6 +681,117 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
     URL.revokeObjectURL(a.href);
   }
 
+  async function refreshPlan() {
+    await loadPlanToday(planToday?.roadmapSlug);
+    await loadReadingProgress();
+    await loadExerciseCompletions();
+  }
+
+  async function saveReadingPage(page: number) {
+    const id = viewerSummaryId;
+    if (!id) return;
+    try {
+      const rp = await api<ReadingProgress>(`/api/reading-progress/${id}`, {
+        method: 'POST',
+        body: JSON.stringify({ page }),
+      });
+      setReading((prev) => ({ ...prev, [id]: rp }));
+      await loadPlanToday(planToday?.roadmapSlug);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function completeReading() {
+    const id = viewerSummaryId;
+    if (!id) return;
+    try {
+      const rp = await api<ReadingProgress>(`/api/reading-progress/${id}/complete`, { method: 'POST' });
+      setReading((prev) => ({ ...prev, [id]: rp }));
+      await loadPlanToday(planToday?.roadmapSlug);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function handleTaskAction(task: StudyTask) {
+    switch (task.type) {
+      case 'READ_CONTENT':
+        if (task.summaryId) {
+          await openSummaryReader(task.summaryId, planToday?.nextNode?.title || 'Resumo');
+        } else {
+          setTab('summaries');
+        }
+        break;
+      case 'ANSWER_QUESTIONS':
+        setFilterTopicId(task.topicId ?? null);
+        setOnlyWrong(false);
+        setTab('questions');
+        break;
+      case 'DO_EXERCISE':
+        setTab('exercises');
+        break;
+      case 'REVIEW_FLASHCARDS':
+        setTab('flashcards');
+        try {
+          const due = await api<Flashcard[]>('/api/flashcards/due');
+          setFlashcards(due);
+        } catch {
+          /* ignore */
+        }
+        break;
+      case 'COMPLETE_NODE': {
+        const nodeId = planToday?.nextNode?.id;
+        if (nodeId) {
+          try {
+            await api(`/api/roadmaps/nodes/${nodeId}/status`, {
+              method: 'PUT',
+              body: JSON.stringify({ status: 'DONE' }),
+            });
+          } catch {
+            /* ignore */
+          }
+        }
+        await refreshPlan();
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  async function adjustTask(task: StudyTask, delta: number) {
+    try {
+      await api(`/api/study-plan/tasks/${task.id}/progress`, {
+        method: 'POST',
+        body: JSON.stringify({ delta }),
+      });
+      await loadPlanToday(planToday?.roadmapSlug);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function completeExercise(id: number) {
+    try {
+      await api(`/api/exercises/${id}/complete`, { method: 'POST' });
+      await loadExerciseCompletions();
+      await loadPlanToday(planToday?.roadmapSlug);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function undoExercise(id: number) {
+    try {
+      await api(`/api/exercises/${id}/complete`, { method: 'DELETE' });
+      await loadExerciseCompletions();
+      await loadPlanToday(planToday?.roadmapSlug);
+    } catch {
+      /* ignore */
+    }
+  }
+
   const completenessById = new Map(completeness.map((c) => [c.id, c]));
   const completeCount = completeness.filter((c) => c.complete).length;
 
@@ -678,6 +848,30 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
           </div>
         )}
       </Card>
+
+      {tab === 'today' && (
+        planToday ? (
+          <StudyTaskList
+            plan={planToday}
+            loading={planLoading}
+            onTaskAction={handleTaskAction}
+            onAdjust={adjustTask}
+            onRefresh={refreshPlan}
+          />
+        ) : (
+          <Card>
+            <EmptyState
+              title="Plano do dia indisponivel"
+              description="Atualize para gerar o plano de estudo de hoje."
+            />
+            <div className="form-row">
+              <Button onClick={() => loadPlanToday()} disabled={planLoading}>
+                {planLoading ? 'Gerando...' : 'Gerar plano do dia'}
+              </Button>
+            </div>
+          </Card>
+        )
+      )}
 
       {tab === 'questions' && (
         <Card>
@@ -848,7 +1042,11 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
                         setDocText(s.content || '');
                         setSelectedDocTitle(s.title);
                         setViewerDocsUrl(s.sourceUrl || '');
+                        setViewerSummaryId(s.id);
                         setViewerOpen(false);
+                        api<ReadingProgress>(`/api/reading-progress/${s.id}`)
+                          .then((rp) => setReading((prev) => ({ ...prev, [s.id]: rp })))
+                          .catch(() => undefined);
                       }}
                     >
                       {s.topic?.name || 'Geral'} — {s.title}
@@ -867,6 +1065,15 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
                     >
                       {c ? (c.complete ? 'CCS' : `${c.sections}/8`) : '...'}
                     </Badge>
+                    {(() => {
+                      const rp = reading[s.id];
+                      if (!rp) return null;
+                      return (
+                        <Badge tone={rp.done ? 'success' : 'info'}>
+                          {rp.done ? 'Lido' : `Pag. ${rp.currentPage}/${rp.totalPages}`}
+                        </Badge>
+                      );
+                    })()}
                     <Button
                       variant="ghost"
                       size="sm"
@@ -1023,17 +1230,33 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
             />
           ) : (
             <ul className="list">
-              {exercises.map((e) => (
-                <li key={e.id} className="checklist__item">
-                  <span className="checklist__label">{e.title}</span>
-                  <Badge tone="info">{e.difficulty || 'MEDIUM'}</Badge>
-                  {e.description && (
-                    <p className="status small" style={{ flexBasis: '100%' }}>
-                      {e.description}
-                    </p>
-                  )}
-                </li>
-              ))}
+              {exercises.map((e) => {
+                const completed = completedExercises.has(e.id);
+                return (
+                  <li key={e.id} className="checklist__item">
+                    <span className={`checklist__label ${completed ? 'is-done' : ''}`}>{e.title}</span>
+                    <Badge tone="info">{e.difficulty || 'MEDIUM'}</Badge>
+                    {e.topic?.name && <span className="status small">{e.topic.name}</span>}
+                    {completed ? (
+                      <Badge tone="success">concluido</Badge>
+                    ) : (
+                      <Badge>pendente</Badge>
+                    )}
+                    <Button
+                      size="sm"
+                      variant={completed ? 'ghost' : 'secondary'}
+                      onClick={() => (completed ? undoExercise(e.id) : completeExercise(e.id))}
+                    >
+                      {completed ? 'Reabrir' : 'Concluir'}
+                    </Button>
+                    {e.description && (
+                      <p className="status small" style={{ flexBasis: '100%' }}>
+                        {e.description}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </Card>
@@ -1100,7 +1323,10 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => setViewerOpen(true)}
+                  onClick={() => {
+                    setViewerSummaryId(null);
+                    setViewerOpen(true);
+                  }}
                 >
                   Expandir
                 </Button>
@@ -1298,8 +1524,17 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
       >
         <PaginatedText
           text={docText}
-          charsPerPage={5000}
+          charsPerPage={viewerSummaryId ? 4000 : 5000}
           emptyLabel="Nenhum documento selecionado."
+          initialPage={viewerSummaryId ? reading[viewerSummaryId]?.currentPage || 1 : 1}
+          onPageChange={viewerSummaryId ? (page) => saveReadingPage(page) : undefined}
+          onComplete={viewerSummaryId ? completeReading : undefined}
+          completeLabel={
+            viewerSummaryId && reading[viewerSummaryId]?.done
+              ? 'Leitura concluida'
+              : 'Concluir leitura'
+          }
+          completeDisabled={Boolean(viewerSummaryId && reading[viewerSummaryId]?.done)}
         />
       </Modal>
     </div>

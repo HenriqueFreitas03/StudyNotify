@@ -1570,3 +1570,75 @@ input[type="radio"] {
     justify-content: flex-start;
   }
 }
+/* ---------- J: plano do dia / progresso ---------- */
+.plan-list {
+  list-style: none;
+  display: grid;
+  gap: 0.65rem;
+  margin-top: 1rem;
+}
+
+.plan-task {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 10px);
+  padding: 0.7rem 0.8rem;
+  background: var(--surface, rgba(255, 255, 255, 0.02));
+  display: grid;
+  gap: 0.45rem;
+}
+
+.plan-task--done {
+  opacity: 0.78;
+}
+
+.plan-task__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.plan-task__title {
+  font-weight: 600;
+  flex: 1 1 auto;
+}
+
+.plan-task__count {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.plan-task__actions {
+  display: flex;
+  gap: 0.4rem;
+  justify-content: flex-end;
+}
+
+.stepper {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.75rem;
+}
+
+.stepper__item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.stepper__dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 999px;
+  background: var(--border);
+  flex: 0 0 auto;
+}
+
+.stepper__item.is-done .stepper__dot {
+  background: #22c55e;
+}
+
+.stepper__item.is-partial .stepper__dot {
+  background: #f59e0b;
+}

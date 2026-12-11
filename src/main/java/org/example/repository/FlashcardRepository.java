@@ -18,4 +18,7 @@ public interface FlashcardRepository extends JpaRepository<Flashcard, Long> {
 
     @Query("select count(f) from Flashcard f where f.dueDate is null or f.dueDate <= :today")
     long countDue(@Param("today") LocalDate today);
+
+    @Query("select count(f) from Flashcard f where f.lastReviewedAt >= :since and (:topicId is null or f.topic.id = :topicId)")
+    long countReviewedSince(@Param("since") java.time.LocalDateTime since, @Param("topicId") Long topicId);
 }

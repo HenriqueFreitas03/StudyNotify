@@ -38,6 +38,9 @@ class RoadmapSeedServiceTest {
     @Mock
     private RoadmapItemRepository roadmapItemRepository;
 
+    @Mock
+    private TopicService topicService;
+
     @InjectMocks
     private RoadmapSeedService service;
 

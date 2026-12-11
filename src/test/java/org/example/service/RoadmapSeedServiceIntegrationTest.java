@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @DataJpaTest
-@Import(RoadmapSeedService.class)
+@Import({RoadmapSeedService.class, TopicService.class})
 class RoadmapSeedServiceIntegrationTest {
 
     @Autowired

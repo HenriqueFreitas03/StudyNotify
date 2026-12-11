@@ -4,6 +4,7 @@ import org.example.entity.Roadmap;
 import org.example.entity.RoadmapItem;
 import org.example.entity.RoadmapNode;
 import org.example.entity.Summary;
+import org.example.entity.Topic;
 import org.example.repository.RoadmapItemRepository;
 import org.example.repository.RoadmapNodeRepository;
 import org.example.repository.RoadmapRepository;
@@ -26,15 +27,18 @@ public class RoadmapSeedService {
     private final RoadmapNodeRepository nodeRepository;
     private final SummaryRepository summaryRepository;
     private final RoadmapItemRepository roadmapItemRepository;
+    private final TopicService topicService;
 
     public RoadmapSeedService(RoadmapRepository roadmapRepository,
                               RoadmapNodeRepository nodeRepository,
                               SummaryRepository summaryRepository,
-                              RoadmapItemRepository roadmapItemRepository) {
+                              RoadmapItemRepository roadmapItemRepository,
+                              TopicService topicService) {
         this.roadmapRepository = roadmapRepository;
         this.nodeRepository = nodeRepository;
         this.summaryRepository = summaryRepository;
         this.roadmapItemRepository = roadmapItemRepository;
+        this.topicService = topicService;
     }
 
     @jakarta.annotation.PostConstruct
@@ -57,12 +61,13 @@ public class RoadmapSeedService {
             for (SectionDef sectionDef : def.sections()) {
                 RoadmapNode section = upsertNode(roadmap, null, null, sectionDef.title(),
                         "Secao da trilha " + def.title(), RoadmapService.KIND_SECTION,
-                        order++, 0, 0, null, null);
+                        order++, 0, 0, null, null, null);
                 for (TopicDef topic : sectionDef.topics()) {
                     Summary summary = resolveSummary(topic);
+                    Topic linkedTopic = ensureTopic(topic);
                     RoadmapNode node = upsertNode(roadmap, section, previous, topic.title(),
                             topic.description(), RoadmapService.KIND_TOPIC, order++, 1, 4.0,
-                            summary, topic.docsUrl());
+                            summary, linkedTopic, topic.docsUrl());
                     previous = node;
                 }
             }
@@ -91,7 +96,7 @@ public class RoadmapSeedService {
             String area = entry.getKey();
             RoadmapNode section = upsertNode(roadmap, null, null, area,
                     "Itens migrados da area " + area, RoadmapService.KIND_SECTION,
-                    order++, 0, 0, null, null);
+                    order++, 0, 0, null, null, null);
             for (RoadmapItem item : entry.getValue()) {
                 String title = item.getTitle() == null || item.getTitle().isBlank()
                         ? "Item legado " + item.getId()
@@ -99,22 +104,25 @@ public class RoadmapSeedService {
                 RoadmapNode existing = nodeRepository
                         .findByRoadmap_IdAndTitleIgnoreCase(roadmap.getId(), title)
                         .orElse(null);
+                TopicDef legacyDef = new TopicDef(title,
+                        "Conteudo migrado do roadmap legado (" + area + ").", null);
                 if (existing != null) {
                     mergeLegacyStatus(existing, item);
                     if (existing.getSummary() == null) {
-                        existing.setSummary(resolveSummary(new TopicDef(title,
-                                "Conteudo migrado do roadmap legado (" + area + ").", null)));
+                        existing.setSummary(resolveSummary(legacyDef));
+                    }
+                    if (existing.getTopic() == null) {
+                        existing.setTopic(ensureTopic(legacyDef));
                     }
                     nodeRepository.save(existing);
                     continue;
                 }
-                Summary summary = resolveSummary(new TopicDef(title,
-                        "Conteudo migrado do roadmap legado (" + area + ").",
-                        null));
+                Summary summary = resolveSummary(legacyDef);
                 RoadmapNode node = new RoadmapNode();
                 node.setRoadmap(roadmap);
                 node.setParent(section);
                 node.setSummary(summary);
+                node.setTopic(ensureTopic(legacyDef));
                 node.setTitle(title);
                 node.setDescription("Conteudo migrado do roadmap legado (" + area + ").");
                 node.setKind(RoadmapService.KIND_TOPIC);
@@ -165,7 +173,7 @@ public class RoadmapSeedService {
 
     private RoadmapNode upsertNode(Roadmap roadmap, RoadmapNode parent, RoadmapNode prerequisite,
                                    String title, String description, String kind, int order,
-                                   int level, double hours, Summary summary, String docsUrl) {
+                                   int level, double hours, Summary summary, Topic topic, String docsUrl) {
         RoadmapNode node = nodeRepository
                 .findByRoadmap_IdAndTitleIgnoreCase(roadmap.getId(), title)
                 .orElseGet(RoadmapNode::new);
@@ -173,6 +181,7 @@ public class RoadmapSeedService {
         node.setParent(parent);
         node.setPrerequisite(prerequisite);
         node.setSummary(summary);
+        if (topic != null) node.setTopic(topic);
         node.setTitle(title);
         node.setDescription(description);
         node.setKind(kind);
@@ -184,6 +193,12 @@ public class RoadmapSeedService {
             node.setStatus(RoadmapService.STATUS_TODO);
         }
         return nodeRepository.save(node);
+    }
+
+    private Topic ensureTopic(TopicDef def) {
+        String name = def.title() == null || def.title().isBlank() ? "Topico" : def.title().trim();
+        String description = def.description() == null ? null : def.description();
+        return topicService.ensureTopic(name, description, null);
     }
 
     private Summary resolveSummary(TopicDef topic) {

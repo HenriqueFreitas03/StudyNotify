@@ -27,8 +27,22 @@ export interface RoadmapNode {
   status: string;
   prerequisiteId: number | null;
   summaryId: number | null;
+  topicId?: number | null;
   docsUrl: string | null;
   completedAt: string | null;
+}
+
+export interface NodeCoverage {
+  nodeId: number;
+  roadmapSlug: string;
+  nodeTitle: string;
+  summaryId: number | null;
+  summaryComplete: boolean;
+  questions: number;
+  flashcards: number;
+  exercises: number;
+  complete: boolean;
+  missing: string[];
 }
 
 export interface RoadmapGraph {
@@ -87,6 +101,7 @@ export default function RoadmapView({ onOpenSummary }: Props) {
   const [graph, setGraph] = useState<RoadmapGraph | null>(null);
   const [progress, setProgress] = useState<RoadmapProgress | null>(null);
   const [next, setNext] = useState<RoadmapNode | null>(null);
+  const [coverage, setCoverage] = useState<Record<number, NodeCoverage>>({});
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -109,14 +124,18 @@ export default function RoadmapView({ onOpenSummary }: Props) {
     setLoading(true);
     setError('');
     try {
-      const [g, p, n] = await Promise.all([
+      const [g, p, n, coverageData] = await Promise.all([
         api<RoadmapGraph>(`/api/roadmaps/${target}`),
         api<RoadmapProgress>(`/api/roadmaps/${target}/progress`).catch(() => null),
         api<RoadmapNode | null>(`/api/roadmaps/${target}/next`).catch(() => null),
+        api<NodeCoverage[]>('/api/content/coverage/nodes').catch(() => []),
       ]);
       setGraph(g);
       setProgress(p);
       setNext(n ?? null);
+      const map: Record<number, NodeCoverage> = {};
+      for (const c of coverageData) map[c.nodeId] = c;
+      setCoverage(map);
     } catch {
       setGraph(null);
       setProgress(null);
@@ -368,6 +387,31 @@ export default function RoadmapView({ onOpenSummary }: Props) {
               </span>
             </div>
             <p className="prose">{selected.description || 'Sem descricao.'}</p>
+            {(() => {
+              const cov = coverage[selected.id];
+              if (!cov) return null;
+              const steps = [
+                { label: `Resumo CCS${cov.summaryComplete ? '' : ` (${cov.missing.includes('resumo') ? 'sem resumo' : 'incompleto'})`}`, done: cov.summaryComplete, count: null as number | null },
+                { label: `Questoes (${cov.questions}/5)`, done: cov.questions >= 5, count: cov.questions },
+                { label: `Exercicios (${cov.exercises}/1)`, done: cov.exercises >= 1, count: cov.exercises },
+                { label: `Flashcards (${cov.flashcards}/3)`, done: cov.flashcards >= 3, count: cov.flashcards },
+                { label: 'No concluido', done: selected.status === 'DONE', count: null },
+              ];
+              return (
+                <div className="stepper" aria-label="Trilha deste tema">
+                  <span className="status small">Trilha deste tema</span>
+                  {steps.map((step) => (
+                    <span
+                      key={step.label}
+                      className={`stepper__item ${step.done ? 'is-done' : (step.count ?? 0) > 0 ? 'is-partial' : ''}`}
+                    >
+                      <span className="stepper__dot" aria-hidden="true" />
+                      {step.label}
+                    </span>
+                  ))}
+                </div>
+              );
+            })()}
             {!selected.summaryId && (
               <p className="status">Conteudo em preparacao para este topico.</p>
             )}

@@ -187,6 +187,8 @@ Queued emails are persisted in H2 and processed every 5s by `EmailQueueScheduler
 - [x] Roadmap de estudos com topicos (8 areas) + seed /api/roadmap/seed-study e fontes RSS /api/feeds/seed-study
 - [x] Roadmap visual estilo roadmap.sh: 5 trilhas (backend, frontend, fundamentos, system-design, engenharia-software-ia), grafo secoes/topicos, vinculo ao Summary, docsUrl oficial, soft-lock, next/progress e aba Roadmap no frontend
 - [x] Conteudo de estudo expandido com referencias a documentacao oficial (MDN, Cloudflare, Oracle, Dev.java, PostgreSQL, MongoDB, Redis, OpenAPI, Kafka/RabbitMQ, Spring Security, JWT/OAuth2, OWASP, JUnit/Mockito/Testcontainers, Docker, GitHub Actions, Refactoring Guru, Microservices.io)
+- [x] Etapa J: plano de estudo diario persistido (tarefas/progresso), leitura paginada, exercicios concluiveis,
+      auto-DONE do no, UI "Hoje"/stepper e cobertura de conteudo por no (`/api/content/coverage/nodes|fill`)
 
 ## Conteudo de estudo adicionado (bases oficiais)
 
@@ -707,18 +709,35 @@ Objetivo: transformar o "Hoje" atual (1 resumo + N questoes + 1 exercicio, sem p
 - Nao rebaixar no DONE; concluir plano nao desmarca tarefas.
 
 ### Etapas incrementais
-- [ ] J1 - Modelo e vinculos: `RoadmapNode.topic`, metas em `StudyGoal`, entities/repos, compatibilidade `ddl-auto=update`. Testes unitarios.
-- [ ] J2 - Plano do dia: `StudyPlanService.today` com tarefas e progresso; endpoints GET/POST; testes de service/controller.
-- [ ] J3 - Progresso de execucao: reading/exercise/questoes (attempts) e auto-DONE do no; testes.
-- [ ] J4 - UI "Hoje" + stepper no roadmap + leitor com paginas; `npm run build`.
-- [ ] J5 - Cobertura de conteudo: 100% dos nos com resumo CCS + 5 questoes + 1 exercicio + 3 flashcards; endpoint coverage/fill; testes.
+- [x] J1 - Modelo e vinculos: `RoadmapNode.topic`, metas em `StudyGoal`, entities/repos, compatibilidade `ddl-auto=update`. Testes unitarios.
+- [x] J2 - Plano do dia: `StudyPlanService.today` com tarefas e progresso; endpoints GET/POST; testes de service/controller.
+- [x] J3 - Progresso de execucao: reading/exercise/questoes (attempts) e auto-DONE do no; testes.
+- [x] J4 - UI "Hoje" + stepper no roadmap + leitor com paginas; `npm run build`.
+- [x] J5 - Cobertura de conteudo: 100% dos nos com resumo CCS + 5 questoes + 1 exercicio + 3 flashcards; endpoint coverage/fill; testes.
+
+### Implementacao (J)
+- `RoadmapNode.topic` + `RoadmapSeedService` vincula/cria o topico de cada no (idempotente).
+- Plano persistido: `StudyPlan` unico por (data, trilha) + `StudyPlanTask` (READ_CONTENT, ANSWER_QUESTIONS,
+  DO_EXERCISE, REVIEW_FLASHCARDS, COMPLETE_NODE) com `targetCount`/`progressCount`/`status`.
+- Progresso: `ReadingProgress` (paginas), `ExerciseCompletion` (unico por exercicio) e `QuestionAttempt` do dia/topico
+  (sem nova tabela). `COMPLETE_NODE` nao bloqueia a propria conclusao: quando as demais tarefas estao DONE o no e
+  marcado DONE (idempotente, nunca rebaixa no ja DONE).
+- Endpoints: `GET /api/study-plan/today`, `POST /api/study-plan/refresh`,
+  `POST /api/study-plan/tasks/{id}/progress`, `GET|POST /api/reading-progress[/{summaryId}]`,
+  `POST /api/reading-progress/{summaryId}/complete`, `POST|DELETE /api/exercises/{id}/complete`,
+  `GET /api/exercises/completions`, `GET /api/content/coverage/nodes`, `POST /api/content/coverage/fill`.
+- Frontend: aba "Hoje" com tarefas e barras de progresso, leitor com pagina atual/Concluir leitura, exercicios
+  com concluir/reabrir, badge de leitura nos resumos, stepper "Trilha deste tema" no modal do roadmap e meta do dia
+  no dashboard.
+- `ContentCoverageService.fillNodeCoverage()` e idempotente: garante topico/resumo (CCS via enriquecimento),
+  >=5 questoes, >=1 exercicio e >=3 flashcards por no, usando conteudo curado quando existir e fallback generico.
 
 ### Criterios de aceite
-- [ ] `GET /api/study-plan/today` retorna plano persistido com tarefas, `target`, `progress`, `percent` e acoes.
-- [ ] Ler N paginas atualiza `READ_CONTENT` e persiste entre recargas/restart.
-- [ ] Responder N questoes do topico do dia atualiza `ANSWER_QUESTIONS` (somente tentativas do dia/topico).
-- [ ] Concluir o exercicio designado atualiza `DO_EXERCISE`.
-- [ ] Todas as tarefas DONE -> no vira DONE e plano vira DONE (idempotente).
-- [ ] Relatorio de coverage mostra 100% dos nos com resumo CCS, >= 5 questoes e >= 1 exercicio.
-- [ ] `mvn test` e `npm run build` sem regressao.
+- [x] `GET /api/study-plan/today` retorna plano persistido com tarefas, `target`, `progress`, `percent` e acoes.
+- [x] Ler N paginas atualiza `READ_CONTENT` e persiste entre recargas/restart.
+- [x] Responder N questoes do topico do dia atualiza `ANSWER_QUESTIONS` (somente tentativas do dia/topico).
+- [x] Concluir o exercicio designado atualiza `DO_EXERCISE`.
+- [x] Todas as tarefas DONE -> no vira DONE e plano vira DONE (idempotente).
+- [x] Relatorio de coverage mostra 100% dos nos com resumo CCS, >= 5 questoes e >= 1 exercicio.
+- [x] `mvn test` (156 testes) e `npm run build` sem regressao.
 ---

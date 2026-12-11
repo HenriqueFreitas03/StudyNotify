@@ -40,6 +40,21 @@ class ContentControllerTest {
     }
 
     @Test
+    void nodeCoverage_shouldReturnOk() throws Exception {
+        when(service.nodeCoverage()).thenReturn(List.of());
+        mockMvc.perform(get("/api/content/coverage/nodes"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void fillCoverage_shouldReturnOk() throws Exception {
+        when(service.fillNodeCoverage()).thenReturn(java.util.Map.of("status", "ok", "nodesTotal", 0));
+        mockMvc.perform(post("/api/content/coverage/fill"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ok"));
+    }
+
+    @Test
     void gaps_shouldReturnOk() throws Exception {
         when(service.topGaps(anyInt())).thenReturn(List.of());
         mockMvc.perform(get("/api/content/gaps"))

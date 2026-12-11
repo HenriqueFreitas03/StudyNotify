@@ -40,7 +40,7 @@ class RoadmapControllerTest {
 
     private RoadmapGraph.Node node() {
         return new RoadmapGraph.Node(1L, 2L, "HTTP", "desc", "TOPIC", 1, 1, 4.0,
-                "TODO", null, 9L, "https://docs", null);
+                "TODO", null, 9L, 7L, "https://docs", null);
     }
 
     @Test

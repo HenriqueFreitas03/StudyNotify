@@ -1,0 +1,164 @@
+import Badge from './Badge';
+import Button from './Button';
+import Card from './Card';
+
+export interface StudyTask {
+  id: number;
+  type: string;
+  targetCount: number;
+  progressCount: number;
+  status: string;
+  summaryId?: number | null;
+  exerciseId?: number | null;
+  topicId?: number | null;
+  orderIndex: number;
+}
+
+export interface StudyPlanPayload {
+  roadmapSlug: string;
+  goal: {
+    roadmapSlug?: string;
+    dailyMinutes?: number;
+    dailyPages?: number;
+    dailyQuestions?: number;
+    dailyExercises?: number;
+    weeklyNodes?: number;
+  };
+  plan?: {
+    id: number;
+    date?: string;
+    status: string;
+    percent: number;
+    doneTasks: number;
+    totalTasks: number;
+  };
+  tasks: StudyTask[];
+  planProgress?: { done: number; target: number; percent: number };
+  nextNode?: { id: number; title: string; status?: string } | null;
+  stats?: { streakDays?: number; focusMinutesToday?: number };
+}
+
+const TASK_LABEL: Record<string, string> = {
+  READ_CONTENT: 'Ler conteudo',
+  ANSWER_QUESTIONS: 'Praticar questoes',
+  DO_EXERCISE: 'Fazer exercicio',
+  REVIEW_FLASHCARDS: 'Revisar flashcards',
+  COMPLETE_NODE: 'Concluir no',
+};
+
+const STATUS_LABEL: Record<string, string> = {
+  PENDING: 'pendente',
+  IN_PROGRESS: 'em andamento',
+  DONE: 'concluida',
+};
+
+const STATUS_TONE: Record<string, 'default' | 'info' | 'success'> = {
+  PENDING: 'default',
+  IN_PROGRESS: 'info',
+  DONE: 'success',
+};
+
+interface Props {
+  plan: StudyPlanPayload;
+  loading?: boolean;
+  onTaskAction: (task: StudyTask) => void;
+  onAdjust: (task: StudyTask, delta: number) => void;
+  onRefresh: () => void;
+}
+
+export default function StudyTaskList({ plan, loading, onTaskAction, onAdjust, onRefresh }: Props) {
+  const percent = plan.planProgress?.percent ?? plan.plan?.percent ?? 0;
+  const done = plan.planProgress?.done ?? 0;
+  const total = plan.planProgress?.target ?? plan.tasks.length;
+
+  return (
+    <Card>
+      <div className="card__head">
+        <h2 className="card__title">Hoje - plano de estudo</h2>
+        <div className="form-row" style={{ marginTop: 0 }}>
+          <Badge tone={percent >= 100 ? 'success' : 'info'}>{percent.toFixed(0)}% do dia</Badge>
+          <Button variant="ghost" size="sm" onClick={onRefresh} disabled={loading}>
+            {loading ? 'Atualizando...' : 'Atualizar'}
+          </Button>
+        </div>
+      </div>
+
+      <div className="roadmap-overview">
+        <span className="status">
+          {plan.nextNode ? `No atual: ${plan.nextNode.title}` : 'Nenhum no pendente'} - {done}/{total} tarefas
+          {plan.stats?.streakDays ? ` - streak ${plan.stats.streakDays} dias` : ''}
+        </span>
+        <div
+          className="roadmap-progress"
+          role="progressbar"
+          aria-valuenow={percent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Progresso do dia"
+        >
+          <span className="roadmap-progress__bar" style={{ width: `${percent}%` }} />
+        </div>
+      </div>
+
+      <div className="chip-row">
+        <span className="chip">
+          Paginas <strong>{plan.goal.dailyPages ?? 0}</strong>
+        </span>
+        <span className="chip">
+          Questoes <strong>{plan.goal.dailyQuestions ?? 0}</strong>
+        </span>
+        <span className="chip">
+          Exercicios <strong>{plan.goal.dailyExercises ?? 0}</strong>
+        </span>
+        <span className="chip">
+          Foco hoje <strong>{plan.stats?.focusMinutesToday ?? 0} min</strong>
+        </span>
+      </div>
+
+      {plan.tasks.length === 0 ? (
+        <p className="status">Nenhuma tarefa para hoje. Atualize ou conclua o no atual do roadmap.</p>
+      ) : (
+        <ul className="plan-list">
+          {plan.tasks.map((task) => {
+            const pct = task.targetCount <= 0
+              ? 100
+              : Math.round((Math.min(task.progressCount, task.targetCount) * 100) / task.targetCount);
+            return (
+              <li key={task.id} className={`plan-task plan-task--${task.status.toLowerCase()}`}>
+                <div className="plan-task__head">
+                  <span className="plan-task__title">{TASK_LABEL[task.type] ?? task.type}</span>
+                  <Badge tone={STATUS_TONE[task.status] ?? 'default'}>
+                    {STATUS_LABEL[task.status] ?? task.status}
+                  </Badge>
+                  <span className="plan-task__count mono">
+                    {task.progressCount}/{task.targetCount}
+                  </span>
+                </div>
+                <div
+                  className="roadmap-progress roadmap-progress--sm"
+                  role="progressbar"
+                  aria-valuenow={pct}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label={`Progresso de ${TASK_LABEL[task.type] ?? task.type}`}
+                >
+                  <span className="roadmap-progress__bar" style={{ width: `${pct}%` }} />
+                </div>
+                <div className="plan-task__actions">
+                  <Button size="sm" variant="secondary" onClick={() => onTaskAction(task)}>
+                    Abrir
+                  </Button>
+                  {task.status !== 'DONE' && task.type !== 'COMPLETE_NODE' && (
+                    <Button size="sm" variant="ghost" onClick={() => onAdjust(task, 1)}>
+                      +1
+                    </Button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Card>
+  );
+}

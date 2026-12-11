@@ -5,6 +5,11 @@ interface PaginatedTextProps {
   text: string;
   charsPerPage?: number;
   emptyLabel?: string;
+  initialPage?: number;
+  onPageChange?: (page: number, totalPages: number) => void;
+  onComplete?: () => void;
+  completeLabel?: string;
+  completeDisabled?: boolean;
 }
 
 function splitIntoPages(text: string, limit: number): string[] {
@@ -29,13 +34,18 @@ export default function PaginatedText({
   text,
   charsPerPage = 4000,
   emptyLabel = 'Nenhum texto para exibir.',
+  initialPage,
+  onPageChange,
+  onComplete,
+  completeLabel = 'Concluir leitura',
+  completeDisabled = false,
 }: PaginatedTextProps) {
   const pages = useMemo(() => splitIntoPages(text, charsPerPage), [text, charsPerPage]);
   const [page, setPage] = useState(1);
 
   useEffect(() => {
-    setPage(1);
-  }, [text, charsPerPage]);
+    setPage(Math.max(1, initialPage ?? 1));
+  }, [text, charsPerPage, initialPage]);
 
   if (!text) return <p className="status">{emptyLabel}</p>;
 
@@ -43,6 +53,12 @@ export default function PaginatedText({
   const safePage = Math.min(Math.max(page, 1), total);
   const current = pages[safePage - 1] ?? '';
   const chars = text.length.toLocaleString('pt-BR');
+
+  function goTo(next: number) {
+    const clamped = Math.min(Math.max(1, next), total);
+    setPage(clamped);
+    onPageChange?.(clamped, total);
+  }
 
   return (
     <div className="reader">
@@ -52,28 +68,23 @@ export default function PaginatedText({
       <div className="reader__pager">
         {total > 1 ? (
           <>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={safePage <= 1}
-            >
+            <Button variant="ghost" size="sm" onClick={() => goTo(safePage - 1)} disabled={safePage <= 1}>
               ← Anterior
             </Button>
             <span className="reader__indicator mono">
               Página {safePage} de {total}
             </span>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setPage((p) => Math.min(total, p + 1))}
-              disabled={safePage >= total}
-            >
+            <Button variant="ghost" size="sm" onClick={() => goTo(safePage + 1)} disabled={safePage >= total}>
               Próxima →
             </Button>
           </>
         ) : (
           <span className="reader__indicator mono">{chars} caracteres</span>
+        )}
+        {onComplete && (
+          <Button size="sm" onClick={onComplete} disabled={completeDisabled}>
+            {completeLabel}
+          </Button>
         )}
       </div>
     </div>

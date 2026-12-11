@@ -1,6 +1,7 @@
 package org.example.controller;
 
 import org.example.dto.ContentCoverage;
+import org.example.dto.NodeCoverage;
 import org.example.dto.SummaryCompleteness;
 import org.example.entity.Summary;
 import org.example.service.ContentCoverageService;
@@ -32,6 +33,17 @@ public class ContentController {
     public ResponseEntity<List<ContentCoverage>> coverage() {
         List<ContentCoverage> data = coverageService.coverage();
         return ResponseEntity.ok(data == null ? List.of() : data);
+    }
+
+    @GetMapping("/coverage/nodes")
+    public ResponseEntity<List<NodeCoverage>> nodeCoverage() {
+        List<NodeCoverage> data = coverageService.nodeCoverage();
+        return ResponseEntity.ok(data == null ? List.of() : data);
+    }
+
+    @PostMapping("/coverage/fill")
+    public ResponseEntity<Map<String, Object>> fillCoverage() {
+        return ResponseEntity.ok(coverageService.fillNodeCoverage());
     }
 
     @GetMapping("/gaps")
