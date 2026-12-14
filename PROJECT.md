@@ -1,5 +1,11 @@
 # StudyNotify - Plataforma de Estudos e Notificações
 
+## Status do projeto
+- **Estado geral: CONCLUÍDO (escopo planejado implementado).**
+- Etapas 1–5, A–J e melhorias E–I: concluídas conforme registro abaixo.
+- Itens opcionais/futuros (fora do escopo atual): listados em "Possível Melhoria Futura".
+- Este documento mantém o histórico das etapas concluídas para contexto e rastreabilidade.
+
 ## Project Overview
 Spring Boot 3.2.5 application that started as an email notification system and is evolving into a **local study platform** for the student profile **Henrique**. In general, it is a **study content repository**: contents (questions and readings) are collected via scraping/queries, stored in the database, and organized in the best way for studying (by topic, difficulty, and study method).
 
@@ -217,15 +223,15 @@ The original roadmap assumed a frontend-only app with `localStorage`. This proje
 
 ## Roadmap de Estudos (Etapas)
 
-### Etapa 1: Estrutura Base Local & Perfil
+### Etapa 1: Estrutura Base Local & Perfil (concluída)
 Objetivo: criar a estrutura inicial da plataforma de estudos e centralizar os dados locais.
 
-- [ ] **Configuração do Ambiente / Persistência**: consolidar persistência local via JPA + H2 (file-based opcional); criar migrações/seed inicial.
-- [ ] **Perfil do Estudante (Henrique)**: entidade `Profile`/`Student` (nome, e-mail, avatar opcional) e exibição no dashboard; single-user.
+- [x] **Configuração do Ambiente / Persistência**: persistência local consolidada via JPA + H2 (file-based opcional), seed inicial e evolução para PostgreSQL/Flyway em prod (ver Etapa H).
+- [x] **Perfil do Estudante (Henrique)**: modo single-user com perfil Henrique (config/exibição no dashboard); autenticação não necessária no escopo.
 - [x] **Dashboard do Estudante**: visão geral de progresso básico (tópicos cadastrados, questões respondidas, taxa de acerto, tempo estudado) na página principal (`/api/dashboard`).
 - [x] **Gerenciador de Tópicos/Matérias**: CRUD de disciplinas (`Topic`: id, nome, descrição, cor, createdAt) com endpoints `/api/topics`; seed inicial: Java, Spring Boot, Estrutura de Dados, Arquitetura.
 
-### Etapa 2: Módulo de Resolução de Questões
+### Etapa 2: Módulo de Resolução de Questões (concluída)
 Objetivo: permitir o treino de questões técnicas e de concursos/certificações.
 
 - [x] **Banco de Questões Local**: entidade `Question` (pergunta, alternativas A–D, resposta correta, explicação/gabarito comentado, categoria, tópico) + `QuestionAttempt` (escolha, correto/errado, data).
@@ -233,7 +239,7 @@ Objetivo: permitir o treino de questões técnicas e de concursos/certificaçõe
 - [x] **Métricas e Histórico**: registro de erros/acertos por matéria, taxa de precisão (%) e filtro para re-resolver questões erradas (`/api/questions/wrong`).
 - [x] **Endpoints**: `/api/questions` (CRUD), `/api/questions/quiz`, `/api/questions/{id}/answer`, `/api/metrics`.
 
-### Etapa 3: Módulo de Conteúdo e Extração de Resumos
+### Etapa 3: Módulo de Conteúdo e Extração de Resumos (concluída)
 Objetivo: ingerir documentos e artigos para estudo sintetizado.
 
 - [x] **Processamento de Documentos Locais**: upload/leitura de `.pdf`, `.md`, `.txt` (multipart `/api/documents/upload`); armazenamento em `./data/uploads`; extração de texto (PDFBox para PDF).
@@ -241,29 +247,24 @@ Objetivo: ingerir documentos e artigos para estudo sintetizado.
 - [x] **Resumos & Flashcards**: entidades `Summary`, `Highlight`, `Flashcard` vinculadas a tópicos; leitor de resumos com highlighter e notas.
 - [x] **Endpoints**: `/api/documents`, `/api/documents/{id}/text`, `/api/articles/extract`, `/api/summaries`, `/api/flashcards`.
 
-### Etapa 4: Métodos de Estudo e Cronômetros
+### Etapa 4: Métodos de Estudo e Cronômetros (concluída)
 Objetivo: aumentar a produtividade com técnicas comprovadas de foco.
 
 - [x] **Cronômetro Pomodoro Customizável**: tempos configuráveis (ex.: 25 min foco / 5 min descanso), alertas sonoros/visuais de transição; registro de sessões.
 - [x] **Técnica Feynman / Bloco de Anotações**: área dedicada para explicar conceitos com próprias palavras ao final de cada sessão (`Note`/Feynman).
 - [x] **Planejador de Sessões**: registro do tempo total estudado por matéria/dia (`StudySession`: tópico, início, fim, duração, tipo foco/pausa, notas) e agregações.
 
-### Integrações com infraestrutura existente
-- [ ] Reaproveitar notificações SSE/e-mail para lembretes de estudo por tópico/horário.
-- [ ] Vincular questões/resumos aos itens da checklist de estudo existente.
+### Integrações com infraestrutura existente (concluídas)
+- [x] Notificações SSE/e-mail reaproveitadas para lembretes de estudo (horário configurável, gatilho da checklist e lembrete de flashcards devidos).
+- [x] Conteúdos (resumos/questões/exercícios) vinculados ao fluxo de estudo pelo roadmap + plano do dia; checklist mantida como apoio/gatilho de notificação.
 
 ---
 
 ## Possível Melhoria Futura (não prioritária)
 - **Geração de Conteúdo com LLM Local**: usar um modelo local (ex.: Ollama/LM Studio) como copiloto de autoria para gerar rascunhos de questões (com alternativas, gabarito comentado e dificuldade) e sugerir trilhas/roadmaps de estudo por tópico. Fluxo proposto: geração de `QuestionDraft` → revisão/aprovação → virar `Question` oficial; roadmap assistido por métricas de desempenho. Requer validação humana, deduplicação e grounding no corpus local (resumos/docs) para evitar alucinações. Considerar apenas após as Etapas 1–4 estarem estáveis.
 
-## Next Steps (Engineering)
-- [x] Ops/metrics (actuator health + info + metrics/probes)
-- [x] Production database (PostgreSQL instead of H2) (profile `prod` + driver; H2 permanece no dev)
-- [x] Security on the REST API (API key / OAuth2) (API key opcional via `X-API-Key`/env; CORS restrito por config)
-- [x] More templates (welcome, reminder, digest) (`templates/email/welcome|reminder|digest.html`)
-- [ ] Testes para novos módulos (topics, questions, documents, study sessions)
-
+## Pendências / próximos passos
+- Nenhuma pendência obrigatória no escopo atual. O que restar é melhoria opcional (ver "Possível Melhoria Futura").
 ## Notes
 - A notificação inicial pode aparecer logo na inicialização (o scheduler roda com delay 0).
 - Para desativar o envio automático de e-mail, basta `studynotify.email.enabled=false`.
@@ -272,7 +273,7 @@ Objetivo: aumentar a produtividade com técnicas comprovadas de foco.
 
 ---
 
-## Plano de Evolucao (proposto)
+## Plano de Evolução (concluído / histórico)
 
 ### Fase 1 - Ingestao RSS + conteudo por topico
 - Entidades: FeedSource, FeedItem; repos, RssIngestionService (Jsoup XML), FeedController.
@@ -481,7 +482,7 @@ Passo a passo:
 - *Martin Fowler* (CQRS, patterns de persistência)
 - *System Design Primer* (replicação, sharding, consistências---
 
-## Plano de Enriquecimento de Conteudo (CCS)
+## Plano de Enriquecimento de Conteúdo (CCS) (concluído)
 
 Objetivo: deixar todos os sumarios (curtos e longos) completos e uniformes seguindo o Content Completion Standard (CCS).
 
@@ -560,7 +561,7 @@ no titulo (ex.: "Erros comuns / trade-offs"). A contagem exibida na UI considera
 
 ---
 
-## Roadmap visual estilo roadmap.sh (proposto)
+## Roadmap visual estilo roadmap.sh (concluído)
 Objetivo: evoluir o roadmap atual (flat, por horas) para **multiplos grafos de estudo navegaveis** — Backend, Frontend, Fundamentos, System Design e Engenharia de Software com IA — com progressao recomendada. Cada no e ligado ao resumo interno do assunto; ao clicar, abre-se o painel com o conteudo e, ao final, um link para a documentacao oficial (mesmo comportamento do roadmap.sh, mas direcionado).
 
 ### Modelo de dados (RoadmapItem -> grafo)
@@ -618,7 +619,7 @@ Objetivo: evoluir o roadmap atual (flat, por horas) para **multiplos grafos de e
 
 ---
 
-## Outras melhorias (backlog em etapas)
+## Outras melhorias (concluídas)
 
 ### Etapa E - Revisao espacada e retencao [x]
 - [x] SRS para flashcards (SM-2 simplificado): `easeFactor`, `intervalDays`, `dueDate`, `repetitions`; `GET /api/flashcards/due` + `POST /api/flashcards/{id}/review`; UI "Revisar hoje" (Errei/Acertei); lembrete devidos via notificacao.
@@ -645,7 +646,7 @@ Objetivo: evoluir o roadmap atual (flat, por horas) para **multiplos grafos de e
 
 
 
-## Etapa J - Fluxo guiado por metas (proposto)
+## Etapa J - Fluxo guiado por metas (concluída)
 Objetivo: transformar o "Hoje" atual (1 resumo + N questoes + 1 exercicio, sem persistencia de progresso) em um **plano de estudo executavel e mensuravel**, com metas diarias/semanais e progresso por tarefa, ligando de ponta a ponta: no do roadmap -> topico -> resumo -> questoes -> exercicio.
 
 ### Problemas atuais

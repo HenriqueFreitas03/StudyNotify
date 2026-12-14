@@ -124,8 +124,8 @@ class StudyPlanServiceTest {
         lenient().when(attemptRepository.countSinceAndTopic(any(), anyLong())).thenReturn(0L);
         lenient().when(flashcardRepository.countReviewedSince(any(), anyLong())).thenReturn(0L);
         lenient().when(exerciseCompletionRepository.existsByExerciseId(anyLong())).thenReturn(false);
-        lenient().when(sessionRepository.totalFocusMinutesSince(any())).thenReturn(0);
-        lenient().when(sessionRepository.totalFocusMinutes()).thenReturn(0);
+        lenient().when(sessionRepository.totalFocusMinutesSince(any(), any())).thenReturn(0);
+        lenient().when(sessionRepository.totalFocusMinutes(any())).thenReturn(0);
         lenient().when(sessionRepository.findAll()).thenReturn(List.of());
     }
 
@@ -154,7 +154,7 @@ class StudyPlanServiceTest {
 
     @Test
     void today_createsPersistedPlanWithAdjustedTasks() {
-        when(planRepository.findByPlanDateAndRoadmapSlug(LocalDate.now(), "backend")).thenReturn(Optional.empty());
+        when(planRepository.findFirstByPlanDateAndRoadmapSlugOrderByIdDesc(LocalDate.now(), "backend")).thenReturn(Optional.empty());
         when(roadmapService.nextRecommended("backend")).thenReturn(nextNode());
         when(roadmapService.progress("backend")).thenReturn(progress());
 

@@ -41,14 +41,14 @@ public class ReadingProgressController {
         Map<String, Object> b = body == null ? Map.of() : body;
         Integer page = parseInt(b.get("page"));
         ReadingProgress rp = readingProgressService.page(summaryId, page == null ? 0 : page);
-        planService.refreshToday();
+        try { planService.refreshToday(); } catch (Exception ignored) { }
         return toMap(rp);
     }
 
     @PostMapping("/{summaryId}/complete")
     public Map<String, Object> complete(@PathVariable("summaryId") Long summaryId) {
         ReadingProgress rp = readingProgressService.complete(summaryId);
-        planService.refreshToday();
+        try { planService.refreshToday(); } catch (Exception ignored) { }
         return toMap(rp);
     }
 

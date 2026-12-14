@@ -9,5 +9,6 @@ import java.util.Optional;
 
 public interface StudyPlanRepository extends JpaRepository<StudyPlan, Long> {
     Optional<StudyPlan> findByPlanDateAndRoadmapSlug(LocalDate planDate, String roadmapSlug);
+    Optional<StudyPlan> findFirstByPlanDateAndRoadmapSlugOrderByIdDesc(LocalDate planDate, String roadmapSlug);
     List<StudyPlan> findByPlanDate(LocalDate planDate);
 }

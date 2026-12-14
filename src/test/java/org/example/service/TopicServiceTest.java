@@ -1,7 +1,9 @@
 package org.example.service;
 
+import org.example.entity.RoadmapNode;
+import org.example.entity.Summary;
 import org.example.entity.Topic;
-import org.example.repository.TopicRepository;
+import org.example.repository.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -14,14 +16,26 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class TopicServiceTest {
 
-    @Mock
-    private TopicRepository repository;
+    @Mock private TopicRepository repository;
+    @Mock private SummaryRepository summaryRepository;
+    @Mock private RoadmapNodeRepository roadmapNodeRepository;
+    @Mock private QuestionRepository questionRepository;
+    @Mock private FlashcardRepository flashcardRepository;
+    @Mock private ExerciseRepository exerciseRepository;
+    @Mock private DocumentRepository documentRepository;
+    @Mock private StudyNoteRepository studyNoteRepository;
+    @Mock private StudySessionRepository studySessionRepository;
+    @Mock private FeedSourceRepository feedSourceRepository;
+    @Mock private FeedItemRepository feedItemRepository;
+    @Mock private RoadmapItemRepository roadmapItemRepository;
+    @Mock private QuestionDraftRepository questionDraftRepository;
+    @Mock private StudyPlanTaskRepository studyPlanTaskRepository;
+    @Mock private StudyRunRepository studyRunRepository;
 
     @InjectMocks
     private TopicService service;
@@ -50,9 +64,45 @@ class TopicServiceTest {
     }
 
     @Test
-    void delete_delegates() {
+    void delete_detachesReferencesAndDeletes() {
+        Topic topic = new Topic();
+        topic.setId(1L);
+        topic.setName("Java");
+        Summary summary = new Summary();
+        summary.setTopic(topic);
+        RoadmapNode node = new RoadmapNode();
+        node.setTopic(topic);
+
+        when(repository.findById(1L)).thenReturn(Optional.of(topic));
+        when(summaryRepository.findByTopicId(1L)).thenReturn(List.of(summary));
+        when(roadmapNodeRepository.findAll()).thenReturn(List.of(node));
+        when(questionRepository.findByTopicId(1L)).thenReturn(List.of());
+        when(flashcardRepository.findAll()).thenReturn(List.of());
+        when(exerciseRepository.findByTopicId(1L)).thenReturn(List.of());
+        when(documentRepository.findByTopicId(1L)).thenReturn(List.of());
+        when(studyNoteRepository.findAll()).thenReturn(List.of());
+        when(studySessionRepository.findAll()).thenReturn(List.of());
+        when(feedSourceRepository.findAll()).thenReturn(List.of());
+        when(feedItemRepository.findByTopicId(1L)).thenReturn(List.of());
+        when(roadmapItemRepository.findAll()).thenReturn(List.of());
+        when(questionDraftRepository.findByTopicId(1L)).thenReturn(List.of());
+        when(studyPlanTaskRepository.findAll()).thenReturn(List.of());
+        when(studyRunRepository.findAll()).thenReturn(List.of());
+
         service.delete(1L);
-        verify(repository).deleteById(1L);
+
+        assertEquals(null, summary.getTopic());
+        assertEquals(null, node.getTopic());
+        verify(summaryRepository).saveAll(anyList());
+        verify(roadmapNodeRepository).saveAll(anyList());
+        verify(repository).delete(topic);
+    }
+
+    @Test
+    void delete_missing_isNoop() {
+        when(repository.findById(99L)).thenReturn(Optional.empty());
+        service.delete(99L);
+        verify(repository, never()).delete(any());
     }
 
     @Test

@@ -4,6 +4,8 @@ import org.example.dto.RoadmapGraph;
 import org.example.dto.RoadmapProgress;
 import org.example.entity.*;
 import org.example.repository.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +22,8 @@ import java.util.stream.Collectors;
  */
 @Service
 public class StudyPlanService {
+
+    private static final Logger log = LoggerFactory.getLogger(StudyPlanService.class);
 
     private final RoadmapService roadmapService;
     private final StudyGoalService goalService;
@@ -63,55 +67,113 @@ public class StudyPlanService {
         this.exerciseCompletionRepository = exerciseCompletionRepository;
     }
 
-    @Transactional
     public Map<String, Object> today(String slug) {
-        StudyGoal goal = goalService.get();
-        String effectiveSlug = (slug == null || slug.isBlank()) ? goal.getRoadmapSlug() : slug.trim();
-        if (effectiveSlug == null || effectiveSlug.isBlank()) effectiveSlug = "backend";
+        try {
+            StudyGoal goal = goalService.get();
+            String effectiveSlug = (slug == null || slug.isBlank()) ? goal.getRoadmapSlug() : slug.trim();
+            if (effectiveSlug == null || effectiveSlug.isBlank()) effectiveSlug = "backend";
 
-        LocalDate date = LocalDate.now();
-        String finalSlug = effectiveSlug;
-        StudyPlan plan = planRepository.findByPlanDateAndRoadmapSlug(date, effectiveSlug)
-                .orElseGet(() -> {
+            LocalDate date = LocalDate.now();
+            String finalSlug = effectiveSlug;
+            StudyPlan plan = planRepository.findFirstByPlanDateAndRoadmapSlugOrderByIdDesc(date, effectiveSlug)
+                    .orElse(null);
+            if (plan == null) {
+                try {
                     StudyPlan p = new StudyPlan();
                     p.setPlanDate(date);
                     p.setRoadmapSlug(finalSlug);
                     p.setGoalId(goal.getId());
                     p.setStatus("PLANNED");
-                    return planRepository.save(p);
-                });
+                    plan = planRepository.save(p);
+                } catch (Exception e) {
+                    plan = planRepository.findFirstByPlanDateAndRoadmapSlugOrderByIdDesc(date, effectiveSlug)
+                            .orElse(null);
+                    if (plan == null) throw e;
+                }
+            }
 
-        RoadmapNode node = resolvePlanNode(plan, effectiveSlug);
-        if (node != null && !Objects.equals(plan.getNodeId(), node.getId())) {
-            plan.setNodeId(node.getId());
-            plan = planRepository.save(plan);
+            RoadmapNode node = resolvePlanNode(plan, effectiveSlug);
+            if (node != null && !Objects.equals(plan.getNodeId(), node.getId())) {
+                try {
+                    plan.setNodeId(node.getId());
+                    plan = planRepository.save(plan);
+                } catch (Exception e) {
+                    log.warn("Falha ao atualizar nodeId do plano {}: {}", plan.getId(), e.getMessage());
+                }
+            }
+
+            try {
+                ensureTasks(plan, node, goal);
+            } catch (Exception e) {
+                log.warn("Falha ao criar tarefas do plano {}: {}", plan.getId(), e.getMessage(), e);
+            }
+            try {
+                refreshPlan(plan);
+            } catch (Exception e) {
+                log.warn("Falha ao atualizar progresso do plano {}: {}", plan.getId(), e.getMessage(), e);
+            }
+
+            return buildPayload(plan, node, goal, effectiveSlug);
+        } catch (Exception e) {
+            String safeSlug = (slug == null || slug.isBlank()) ? "backend" : slug.trim();
+            log.error("Falha ao gerar plano do dia (slug={}): {}", safeSlug, e.getMessage(), e);
+            Map<String, Object> fallback = new LinkedHashMap<>();
+            fallback.put("roadmapSlug", safeSlug);
+            fallback.put("goal", goalToMapSafe());
+            fallback.put("plan", Map.of("status", "PLANNED", "percent", 0.0, "doneTasks", 0, "totalTasks", 0));
+            fallback.put("tasks", List.of());
+            fallback.put("planProgress", Map.of("done", 0, "target", 0, "percent", 0.0));
+            fallback.put("progress", null);
+            fallback.put("nextNode", null);
+            fallback.put("summary", Map.of("id", "", "title", "Sem conteudo", "content", "Nao foi possivel gerar o plano agora.", "sourceUrl", "", "docsUrl", "", "topicId", "", "currentPage", 0, "totalPages", 0));
+            fallback.put("questions", List.of());
+            fallback.put("flashcards", List.of());
+            fallback.put("exercises", List.of());
+            fallback.put("stats", Map.of("streakDays", 0, "focusMinutesToday", 0, "focusMinutesWeek", 0, "focusMinutesTotal", 0));
+            fallback.put("error", e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage()));
+            return fallback;
         }
-
-        if (taskRepository.countByPlan_Id(plan.getId()) == 0) {
-            createTasks(plan, node, goal);
-        }
-        refreshPlan(plan);
-
-        return buildPayload(plan, node, goal, effectiveSlug);
     }
 
-    @Transactional
+    private Map<String, Object> goalToMapSafe() {
+        try {
+            return goalToMap(goalService.get());
+        } catch (Exception e) {
+            return Map.of("roadmapSlug", "backend", "dailyMinutes", 60, "weeklyHours", 5, "weeklyNodes", 5,
+                    "dailyPages", 6, "dailyQuestions", 10, "dailyExercises", 1);
+        }
+    }
+
     public Map<String, Object> refresh(Long planId) {
         StudyPlan plan = planRepository.findById(planId)
                 .orElseThrow(() -> new IllegalArgumentException("StudyPlan not found: " + planId));
-        refreshPlan(plan);
+        try {
+            refreshPlan(plan);
+        } catch (Exception e) {
+            log.warn("Falha ao atualizar plano {}: {}", planId, e.getMessage(), e);
+        }
         StudyGoal goal = goalService.get();
         RoadmapNode node = plan.getNodeId() == null ? null : nodeRepository.findById(plan.getNodeId()).orElse(null);
         return buildPayload(plan, node, goal, plan.getRoadmapSlug());
     }
 
-    @Transactional
     public int refreshToday() {
-        List<StudyPlan> plans = planRepository.findByPlanDate(LocalDate.now());
-        for (StudyPlan plan : plans) {
-            refreshPlan(plan);
+        try {
+            List<StudyPlan> plans = planRepository.findByPlanDate(LocalDate.now());
+            int refreshed = 0;
+            for (StudyPlan plan : plans) {
+                try {
+                    refreshPlan(plan);
+                    refreshed++;
+                } catch (Exception e) {
+                    log.warn("Falha ao atualizar plano do dia {} (id={}): {}", plan.getRoadmapSlug(), plan.getId(), e.getMessage(), e);
+                }
+            }
+            return refreshed;
+        } catch (Exception e) {
+            log.warn("Falha ao listar planos do dia para refresh: {}", e.getMessage(), e);
+            return 0;
         }
-        return plans.size();
     }
 
     @Transactional
@@ -124,61 +186,75 @@ public class StudyPlanService {
         task.setStatus(statusFor(next, target));
         taskRepository.save(task);
         StudyPlan plan = task.getPlan();
-        List<StudyPlanTask> tasks = taskRepository.findByPlan_IdOrderByOrderIndexAscIdAsc(plan.getId());
-        updatePlanStatus(plan, tasks, resolvePlanNode(plan, plan.getRoadmapSlug()));
+        try {
+            List<StudyPlanTask> tasks = taskRepository.findByPlan_IdOrderByOrderIndexAscIdAsc(plan.getId());
+            updatePlanStatus(plan, tasks, resolvePlanNode(plan, plan.getRoadmapSlug()));
+        } catch (Exception e) {
+            log.warn("Falha ao recalcular status do plano {} apos ajuste da tarefa {}: {}", plan.getId(), taskId, e.getMessage(), e);
+        }
         return taskToMap(task);
     }
 
     // ---------------- criacao de tarefas ----------------
 
-    private void createTasks(StudyPlan plan, RoadmapNode node, StudyGoal goal) {
+    private void ensureTasks(StudyPlan plan, RoadmapNode node, StudyGoal goal) {
+        List<StudyPlanTask> existing = taskRepository.findByPlan_IdOrderByOrderIndexAscIdAsc(plan.getId());
+        Set<String> present = new HashSet<>();
+        for (StudyPlanTask t : existing) {
+            if (t.getType() != null) present.add(t.getType());
+        }
+        if (present.containsAll(List.of(
+                StudyPlanTask.TYPE_READ_CONTENT,
+                StudyPlanTask.TYPE_ANSWER_QUESTIONS,
+                StudyPlanTask.TYPE_DO_EXERCISE,
+                StudyPlanTask.TYPE_REVIEW_FLASHCARDS,
+                StudyPlanTask.TYPE_COMPLETE_NODE))) {
+            return;
+        }
+
         Summary summary = resolveSummary(node);
-        Long summaryId = summary == null ? null : summary.getId();
+        Long summaryId = summary == null ? null : safeId(summary::getId);
         Long topicId = topicIdOf(node, summary);
+        int order = existing.stream().mapToInt(StudyPlanTask::getOrderIndex).max().orElse(-1) + 1;
 
-        List<StudyPlanTask> tasks = new ArrayList<>();
-        int order = 0;
-
-        // 1) leitura
-        StudyPlanTask read = newTask(plan, StudyPlanTask.TYPE_READ_CONTENT, order++, goal.getDailyPages(), topicId);
-        read.setSummaryId(summaryId);
-        if (summaryId == null) {
-            read.setTargetCount(0);
-            read.setStatus(StudyPlanTask.STATUS_DONE);
+        if (!present.contains(StudyPlanTask.TYPE_READ_CONTENT)) {
+            StudyPlanTask read = newTask(plan, StudyPlanTask.TYPE_READ_CONTENT, order++, goal.getDailyPages(), topicId);
+            read.setSummaryId(summaryId);
+            if (summaryId == null) { read.setTargetCount(0); read.setStatus(StudyPlanTask.STATUS_DONE); }
+            saveTask(read);
         }
-        tasks.add(read);
-
-        // 2) questoes (alvo ajustado ao disponivel)
-        int availableQuestions = topicId == null ? 0 : nullSafe(questionRepository.findByTopicId(topicId)).size();
-        StudyPlanTask questions = newTask(plan, StudyPlanTask.TYPE_ANSWER_QUESTIONS, order++,
-                Math.min(goal.getDailyQuestions(), availableQuestions), topicId);
-        tasks.add(questions);
-
-        // 3) exercicio
-        List<Exercise> exercises = topicId == null ? List.of() : nullSafe(exerciseRepository.findByTopicId(topicId));
-        int exerciseTarget = Math.min(goal.getDailyExercises(), exercises.size());
-        StudyPlanTask exercise = newTask(plan, StudyPlanTask.TYPE_DO_EXERCISE, order++, exerciseTarget, topicId);
-        exercise.setExerciseId(exercises.isEmpty() ? null : exercises.get(0).getId());
-        tasks.add(exercise);
-
-        // 4) revisao de flashcards (alvo ajustado aos devidos)
-        long due = topicId == null ? 0 : flashcardRepository.findDueByTopic(LocalDate.now(), topicId).size();
-        StudyPlanTask flashcards = newTask(plan, StudyPlanTask.TYPE_REVIEW_FLASHCARDS, order++,
-                (int) Math.min(3, due), topicId);
-        tasks.add(flashcards);
-
-        // 5) conclusao do no
-        StudyPlanTask completeNode = newTask(plan, StudyPlanTask.TYPE_COMPLETE_NODE, order, 1, topicId);
-        completeNode.setStatus(StudyPlanTask.STATUS_PENDING);
-        tasks.add(completeNode);
-
-        for (StudyPlanTask task : tasks) {
-            if (task.getTargetCount() <= 0) {
-                task.setProgressCount(0);
-                task.setStatus(StudyPlanTask.STATUS_DONE);
-            }
-            taskRepository.save(task);
+        if (!present.contains(StudyPlanTask.TYPE_ANSWER_QUESTIONS)) {
+            int availableQuestions = topicId == null ? 0 : nullSafe(questionRepository.findByTopicId(topicId)).size();
+            StudyPlanTask questions = newTask(plan, StudyPlanTask.TYPE_ANSWER_QUESTIONS, order++,
+                    Math.min(goal.getDailyQuestions(), availableQuestions), topicId);
+            saveTask(questions);
         }
+        if (!present.contains(StudyPlanTask.TYPE_DO_EXERCISE)) {
+            List<Exercise> exercises = topicId == null ? List.of() : nullSafe(exerciseRepository.findByTopicId(topicId));
+            int exerciseTarget = Math.min(goal.getDailyExercises(), exercises.size());
+            StudyPlanTask exercise = newTask(plan, StudyPlanTask.TYPE_DO_EXERCISE, order++, exerciseTarget, topicId);
+            exercise.setExerciseId(exercises.isEmpty() ? null : exercises.get(0).getId());
+            saveTask(exercise);
+        }
+        if (!present.contains(StudyPlanTask.TYPE_REVIEW_FLASHCARDS)) {
+            long due = 0;
+            try { due = topicId == null ? 0 : flashcardRepository.findDueByTopic(LocalDate.now(), topicId).size(); }
+            catch (Exception e) { log.warn("Falha ao contar flashcards devidos (topicId={}): {}", topicId, e.getMessage()); }
+            StudyPlanTask flashcards = newTask(plan, StudyPlanTask.TYPE_REVIEW_FLASHCARDS, order++,
+                    (int) Math.min(3, due), topicId);
+            saveTask(flashcards);
+        }
+        if (!present.contains(StudyPlanTask.TYPE_COMPLETE_NODE)) {
+            saveTask(newTask(plan, StudyPlanTask.TYPE_COMPLETE_NODE, order, 1, topicId));
+        }
+    }
+
+    private void saveTask(StudyPlanTask task) {
+        if (task.getTargetCount() <= 0) {
+            task.setProgressCount(0);
+            task.setStatus(StudyPlanTask.STATUS_DONE);
+        }
+        taskRepository.save(task);
     }
 
     private StudyPlanTask newTask(StudyPlan plan, String type, int order, int target, Long topicId) {
@@ -201,15 +277,19 @@ public class StudyPlanService {
         LocalDateTime todayStart = LocalDate.now().atStartOfDay();
 
         for (StudyPlanTask task : tasks) {
-            int source = sourceProgress(task, node, todayStart);
-            int target = Math.max(0, task.getTargetCount());
-            int progress = Math.max(0, Math.min(Math.max(source, task.getProgressCount()), target));
-            if (target <= 0) {
-                progress = 0;
+            try {
+                int source = sourceProgress(task, node, todayStart);
+                int target = Math.max(0, task.getTargetCount());
+                int progress = Math.max(0, Math.min(Math.max(source, task.getProgressCount()), target));
+                if (target <= 0) {
+                    progress = 0;
+                }
+                task.setProgressCount(progress);
+                task.setStatus(statusFor(progress, target));
+                taskRepository.save(task);
+            } catch (Exception e) {
+                log.warn("Falha ao calcular progresso da tarefa {} (plan={}): {}", task.getId(), plan.getId(), e.getMessage());
             }
-            task.setProgressCount(progress);
-            task.setStatus(statusFor(progress, target));
-            taskRepository.save(task);
         }
 
         // A tarefa COMPLETE_NODE nao pode bloquear a propria conclusao do no:
@@ -220,17 +300,21 @@ public class StudyPlanService {
         boolean hasContentTasks = tasks.stream()
                 .anyMatch(t -> !StudyPlanTask.TYPE_COMPLETE_NODE.equals(t.getType()) && t.getTargetCount() > 0);
         if (node != null && ((othersDone && hasContentTasks) || RoadmapService.STATUS_DONE.equals(node.getStatus()))) {
-            if (!RoadmapService.STATUS_DONE.equals(node.getStatus())) {
-                node.setStatus(RoadmapService.STATUS_DONE);
-                node.setCompletedAt(LocalDateTime.now());
-                nodeRepository.save(node);
-            }
-            for (StudyPlanTask task : tasks) {
-                if (StudyPlanTask.TYPE_COMPLETE_NODE.equals(task.getType())) {
-                    task.setProgressCount(Math.max(1, task.getTargetCount()));
-                    task.setStatus(StudyPlanTask.STATUS_DONE);
-                    taskRepository.save(task);
+            try {
+                if (!RoadmapService.STATUS_DONE.equals(node.getStatus())) {
+                    node.setStatus(RoadmapService.STATUS_DONE);
+                    node.setCompletedAt(LocalDateTime.now());
+                    nodeRepository.save(node);
                 }
+                for (StudyPlanTask task : tasks) {
+                    if (StudyPlanTask.TYPE_COMPLETE_NODE.equals(task.getType())) {
+                        task.setProgressCount(Math.max(1, task.getTargetCount()));
+                        task.setStatus(StudyPlanTask.STATUS_DONE);
+                        taskRepository.save(task);
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("Falha ao concluir no/plano {}: {}", plan.getId(), e.getMessage(), e);
             }
         }
 
@@ -313,16 +397,37 @@ public class StudyPlanService {
 
     private Summary resolveSummary(RoadmapNode node) {
         if (node == null) return null;
-        Summary summary = node.getSummary();
+        Summary summary = null;
+        try {
+            summary = node.getSummary();
+            if (summary != null) {
+                // force init to detect broken lazy proxy / orphan FK
+                summary.getId();
+            }
+        } catch (Exception ignored) {
+            summary = null;
+        }
         if (summary == null && node.getTitle() != null) {
-            summary = summaryRepository.findFirstByTitleIgnoreCase(node.getTitle()).orElse(null);
+            try {
+                summary = summaryRepository.findFirstByTitleIgnoreCase(node.getTitle()).orElse(null);
+            } catch (Exception ignored) {
+                summary = null;
+            }
         }
         return summary;
     }
 
     private Long topicIdOf(RoadmapNode node, Summary summary) {
-        if (node != null && node.getTopic() != null) return node.getTopic().getId();
-        if (summary != null && summary.getTopic() != null) return summary.getTopic().getId();
+        try {
+            if (node != null && node.getTopic() != null) return node.getTopic().getId();
+        } catch (Exception ignored) {
+            // orphan topic reference
+        }
+        try {
+            if (summary != null && summary.getTopic() != null) return summary.getTopic().getId();
+        } catch (Exception ignored) {
+            // orphan topic reference
+        }
         return null;
     }
 
@@ -401,22 +506,24 @@ public class StudyPlanService {
     private Map<String, Object> summaryToMap(RoadmapNode next, Summary summary) {
         Map<String, Object> m = new LinkedHashMap<>();
         if (summary != null) {
-            ReadingProgress rp = readingProgressRepository.findBySummaryId(summary.getId()).orElse(null);
-            m.put("id", summary.getId());
-            m.put("title", summary.getTitle());
-            m.put("content", summary.getContent());
-            m.put("sourceUrl", summary.getSourceUrl());
-            m.put("docsUrl", next != null && next.getDocsUrl() != null ? next.getDocsUrl() : summary.getSourceUrl());
-            m.put("topicId", summary.getTopic() == null ? null : summary.getTopic().getId());
+            Long summaryId = safeId(() -> summary.getId());
+            ReadingProgress rp = summaryId == null ? null : readingProgressRepository.findBySummaryId(summaryId).orElse(null);
+            m.put("id", summaryId);
+            m.put("title", safeStr(() -> summary.getTitle()));
+            m.put("content", safeStr(() -> summary.getContent()));
+            String sourceUrl = safeStr(() -> summary.getSourceUrl());
+            m.put("sourceUrl", sourceUrl);
+            m.put("docsUrl", next != null && safeStr(next::getDocsUrl) != null ? safeStr(next::getDocsUrl) : sourceUrl);
+            m.put("topicId", topicIdOf(null, summary));
             m.put("currentPage", rp == null ? 0 : rp.getCurrentPage());
             m.put("totalPages", rp == null ? null : rp.getTotalPages());
         } else {
             m.put("id", null);
-            m.put("title", next == null ? "Sem topico" : next.getTitle());
+            m.put("title", next == null ? "Sem topico" : safeStr(next::getTitle));
             m.put("content", "Conteudo em preparacao para este topico.");
             m.put("sourceUrl", null);
-            m.put("docsUrl", next == null ? null : next.getDocsUrl());
-            m.put("topicId", next == null || next.getTopic() == null ? null : next.getTopic().getId());
+            m.put("docsUrl", next == null ? null : safeStr(next::getDocsUrl));
+            m.put("topicId", topicIdOf(next, null));
             m.put("currentPage", 0);
             m.put("totalPages", null);
         }
@@ -425,57 +532,83 @@ public class StudyPlanService {
 
     private List<Map<String, Object>> pickQuestions(Long topicId, int limit) {
         if (topicId == null) return List.of();
-        List<Question> all = nullSafe(questionRepository.findByTopicId(topicId));
-        return all.stream().limit(limit).map(q -> {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("id", q.getId());
-            m.put("text", q.getText());
-            m.put("options", q.getOptions());
-            m.put("difficulty", q.getDifficulty());
-            return m;
-        }).collect(Collectors.toList());
+        try {
+            List<Question> all = nullSafe(questionRepository.findByTopicId(topicId));
+            return all.stream().limit(limit).map(q -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", q.getId());
+                m.put("text", safeStr(q::getText));
+                m.put("options", q.getOptions());
+                m.put("difficulty", safeStr(q::getDifficulty));
+                return m;
+            }).collect(Collectors.toList());
+        } catch (Exception e) {
+            log.warn("Falha ao carregar questoes do plano (topicId={}): {}", topicId, e.getMessage());
+            return List.of();
+        }
     }
 
     private List<Map<String, Object>> pickFlashcards(Long topicId, int limit) {
         if (topicId == null) return List.of();
-        return nullSafe(flashcardRepository.findDueByTopic(LocalDate.now(), topicId)).stream()
-                .limit(limit)
-                .map(f -> {
-                    Map<String, Object> m = new LinkedHashMap<>();
-                    m.put("id", f.getId());
-                    m.put("front", f.getFront());
-                    m.put("back", f.getBack());
-                    return m;
-                }).collect(Collectors.toList());
+        try {
+            return nullSafe(flashcardRepository.findDueByTopic(LocalDate.now(), topicId)).stream()
+                    .limit(limit)
+                    .map(f -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", f.getId());
+                        m.put("front", safeStr(f::getFront));
+                        m.put("back", safeStr(f::getBack));
+                        return m;
+                    }).collect(Collectors.toList());
+        } catch (Exception e) {
+            log.warn("Falha ao carregar flashcards do plano (topicId={}): {}", topicId, e.getMessage());
+            return List.of();
+        }
     }
 
     private List<Map<String, Object>> pickExercises(Long topicId, int limit) {
         if (topicId == null) return List.of();
-        List<Exercise> all = nullSafe(exerciseRepository.findByTopicId(topicId));
-        return all.stream().limit(limit).map(ex -> {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("id", ex.getId());
-            m.put("title", ex.getTitle());
-            m.put("description", ex.getDescription());
-            m.put("difficulty", ex.getDifficulty());
-            return m;
-        }).collect(Collectors.toList());
+        try {
+            List<Exercise> all = nullSafe(exerciseRepository.findByTopicId(topicId));
+            return all.stream().limit(limit).map(ex -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", ex.getId());
+                m.put("title", safeStr(ex::getTitle));
+                m.put("description", safeStr(ex::getDescription));
+                m.put("difficulty", safeStr(ex::getDifficulty));
+                return m;
+            }).collect(Collectors.toList());
+        } catch (Exception e) {
+            log.warn("Falha ao carregar exercicios do plano (topicId={}): {}", topicId, e.getMessage());
+            return List.of();
+        }
     }
 
     private Map<String, Object> buildStats(String slug, RoadmapProgress progress) {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime weekAgo = now.minus(7, ChronoUnit.DAYS);
         LocalDateTime todayStart = now.toLocalDate().atStartOfDay();
-        Integer weekMinutes = sessionRepository.totalFocusMinutesSince(weekAgo);
-        Integer todayMinutes = sessionRepository.totalFocusMinutesSince(todayStart);
-        Integer totalMinutes = sessionRepository.totalFocusMinutes();
-        int streak = computeStreak();
+        int weekMinutes = 0;
+        int todayMinutes = 0;
+        int totalMinutes = 0;
+        int streak = 0;
+        try {
+            Integer w = sessionRepository.totalFocusMinutesSince(StudySession.Type.FOCUS, weekAgo);
+            Integer t = sessionRepository.totalFocusMinutesSince(StudySession.Type.FOCUS, todayStart);
+            Integer all = sessionRepository.totalFocusMinutes(StudySession.Type.FOCUS);
+            weekMinutes = w == null ? 0 : w;
+            todayMinutes = t == null ? 0 : t;
+            totalMinutes = all == null ? 0 : all;
+            streak = computeStreak();
+        } catch (Exception ignored) {
+            // stats nao devem quebrar o plano do dia
+        }
 
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("streakDays", streak);
-        m.put("focusMinutesToday", todayMinutes == null ? 0 : todayMinutes);
-        m.put("focusMinutesWeek", weekMinutes == null ? 0 : weekMinutes);
-        m.put("focusMinutesTotal", totalMinutes == null ? 0 : totalMinutes);
+        m.put("focusMinutesToday", todayMinutes);
+        m.put("focusMinutesWeek", weekMinutes);
+        m.put("focusMinutesTotal", totalMinutes);
         if (progress != null) {
             m.put("roadmapPercent", progress.percent());
             m.put("doneNodes", progress.doneNodes());
@@ -539,17 +672,29 @@ public class StudyPlanService {
 
     private Map<String, Object> nodeToMap(RoadmapNode n) {
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("id", n.getId());
-        m.put("title", n.getTitle());
-        m.put("description", n.getDescription());
-        m.put("summaryId", n.getSummary() == null ? null : n.getSummary().getId());
-        m.put("topicId", n.getTopic() == null ? null : n.getTopic().getId());
-        m.put("docsUrl", n.getDocsUrl());
-        m.put("status", n.getStatus());
+        m.put("id", safeId(n::getId));
+        m.put("title", safeStr(n::getTitle));
+        m.put("description", safeStr(n::getDescription));
+        Long summaryId = null;
+        try { summaryId = n.getSummary() == null ? null : n.getSummary().getId(); } catch (Exception ignored) { summaryId = null; }
+        Long topicId = null;
+        try { topicId = n.getTopic() == null ? null : n.getTopic().getId(); } catch (Exception ignored) { topicId = null; }
+        m.put("summaryId", summaryId);
+        m.put("topicId", topicId);
+        m.put("docsUrl", safeStr(n::getDocsUrl));
+        m.put("status", safeStr(n::getStatus));
         return m;
     }
 
     private static <T> List<T> nullSafe(List<T> list) {
         return list == null ? List.of() : list;
+    }
+
+    private static Long safeId(java.util.function.Supplier<Long> s) {
+        try { return s.get(); } catch (Exception e) { return null; }
+    }
+
+    private static String safeStr(java.util.function.Supplier<String> s) {
+        try { return s.get(); } catch (Exception e) { return null; }
     }
 }

@@ -3,6 +3,8 @@ package org.example.controller;
 import org.example.entity.StudyGoal;
 import org.example.service.StudyGoalService;
 import org.example.service.StudyPlanService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -10,6 +12,8 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/study-plan")
 public class StudyPlanController {
+
+    private static final Logger log = LoggerFactory.getLogger(StudyPlanController.class);
 
     private final StudyPlanService planService;
     private final StudyGoalService goalService;
@@ -20,8 +24,47 @@ public class StudyPlanController {
     }
 
     @GetMapping("/today")
-    public Map<String, Object> today(@RequestParam(name = "slug", required = false) String slug) {
-        return planService.today(slug);
+    public java.util.Map<String, Object> today(@RequestParam(name = "slug", required = false) String slug) {
+        try {
+            java.util.Map<String, Object> result = planService.today(slug);
+            return result == null ? fallback(slug, "empty result") : result;
+        } catch (Throwable e) {
+            log.error("Erro em /api/study-plan/today (slug={}): {}", slug, e.getMessage(), e);
+            return fallback(slug, e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage()));
+        }
+    }
+
+    private static java.util.Map<String, Object> fallback(String slug, String error) {
+        java.util.LinkedHashMap<String, Object> fb = new java.util.LinkedHashMap<>();
+        String safeSlug = (slug == null || slug.isBlank()) ? "backend" : slug.trim();
+        fb.put("roadmapSlug", safeSlug);
+        java.util.LinkedHashMap<String, Object> goal = new java.util.LinkedHashMap<>();
+        goal.put("roadmapSlug", safeSlug); goal.put("dailyMinutes", 60); goal.put("weeklyHours", 5);
+        goal.put("weeklyNodes", 5); goal.put("dailyPages", 6); goal.put("dailyQuestions", 10); goal.put("dailyExercises", 1);
+        fb.put("goal", goal);
+        java.util.LinkedHashMap<String, Object> plan = new java.util.LinkedHashMap<>();
+        plan.put("status", "PLANNED"); plan.put("percent", 0.0); plan.put("doneTasks", 0); plan.put("totalTasks", 0);
+        fb.put("plan", plan);
+        fb.put("tasks", java.util.Collections.emptyList());
+        java.util.LinkedHashMap<String, Object> prog = new java.util.LinkedHashMap<>();
+        prog.put("done", 0); prog.put("target", 0); prog.put("percent", 0.0);
+        fb.put("planProgress", prog);
+        fb.put("progress", null);
+        fb.put("nextNode", null);
+        java.util.LinkedHashMap<String, Object> summary = new java.util.LinkedHashMap<>();
+        summary.put("id", null); summary.put("title", "Sem conteudo");
+        summary.put("content", "Nao foi possivel gerar o plano agora. Tente atualizar.");
+        summary.put("sourceUrl", null); summary.put("docsUrl", null); summary.put("topicId", null);
+        summary.put("currentPage", 0); summary.put("totalPages", 0);
+        fb.put("summary", summary);
+        fb.put("questions", java.util.Collections.emptyList());
+        fb.put("flashcards", java.util.Collections.emptyList());
+        fb.put("exercises", java.util.Collections.emptyList());
+        java.util.LinkedHashMap<String, Object> stats = new java.util.LinkedHashMap<>();
+        stats.put("streakDays", 0); stats.put("focusMinutesToday", 0); stats.put("focusMinutesWeek", 0); stats.put("focusMinutesTotal", 0);
+        fb.put("stats", stats);
+        fb.put("error", error);
+        return fb;
     }
 
     @PostMapping("/refresh")

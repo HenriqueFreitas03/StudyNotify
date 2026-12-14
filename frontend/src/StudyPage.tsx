@@ -169,6 +169,7 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
   const [selectedDocTitle, setSelectedDocTitle] = useState<string>('');
   const [viewerOpen, setViewerOpen] = useState(false);
   const [viewerDocsUrl, setViewerDocsUrl] = useState('');
+  const [viewerSummaryId, setViewerSummaryId] = useState<number | null>(null);
 
   // notes
   const [notes, setNotes] = useState<StudyNote[]>([]);
@@ -198,8 +199,8 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
   // J - plano do dia / progresso
   const [planToday, setPlanToday] = useState<StudyPlanPayload | null>(null);
   const [planLoading, setPlanLoading] = useState(false);
+  const [planError, setPlanError] = useState<string | null>(null);
   const [reading, setReading] = useState<Record<number, ReadingProgress>>({});
-  const [viewerSummaryId, setViewerSummaryId] = useState<number | null>(null);
   const [completedExercises, setCompletedExercises] = useState<Set<number>>(new Set());
 
   const question: Question | undefined = quiz[currentIndex];
@@ -302,11 +303,20 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
   }
   async function loadPlanToday(slug?: string) {
     setPlanLoading(true);
+    setPlanError(null);
     try {
       const qs = slug ? `?slug=${encodeURIComponent(slug)}` : '';
-      setPlanToday(await api<StudyPlanPayload>(`/api/study-plan/today${qs}`));
-    } catch {
-      /* ignore */
+      const data = await api<StudyPlanPayload & { error?: string }>(`/api/study-plan/today${qs}`);
+      if (!data || typeof data !== 'object') {
+        throw new Error('Resposta invalida do servidor');
+      }
+      setPlanToday({ ...data, tasks: Array.isArray((data as any).tasks) ? (data as any).tasks : [] });
+      if ((data as any).error) {
+        setPlanError(String((data as any).error));
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Falha ao gerar o plano do dia';
+      setPlanError(msg);
     } finally {
       setPlanLoading(false);
     }
@@ -851,18 +861,21 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
 
       {tab === 'today' && (
         planToday ? (
-          <StudyTaskList
-            plan={planToday}
-            loading={planLoading}
-            onTaskAction={handleTaskAction}
-            onAdjust={adjustTask}
-            onRefresh={refreshPlan}
-          />
+          <>
+            {planError && <p className="status" style={{ color: 'var(--danger, #b42318)' }}>Erro ao atualizar: {planError}</p>}
+            <StudyTaskList
+              plan={planToday}
+              loading={planLoading}
+              onTaskAction={handleTaskAction}
+              onAdjust={adjustTask}
+              onRefresh={refreshPlan}
+            />
+          </>
         ) : (
           <Card>
             <EmptyState
-              title="Plano do dia indisponivel"
-              description="Atualize para gerar o plano de estudo de hoje."
+              title={planError ? 'Nao foi possivel gerar o plano do dia' : 'Plano do dia indisponivel'}
+              description={planError ?? 'Atualize para gerar o plano de estudo de hoje.'}
             />
             <div className="form-row">
               <Button onClick={() => loadPlanToday()} disabled={planLoading}>

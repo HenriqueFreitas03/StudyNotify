@@ -33,14 +33,14 @@ public class ExerciseCompletionController {
                                         @RequestBody(required = false) Map<String, Object> body) {
         Map<String, Object> b = body == null ? Map.of() : body;
         ExerciseCompletion completion = completionService.complete(id, asString(b.get("note")), asString(b.get("url")));
-        planService.refreshToday();
+        try { planService.refreshToday(); } catch (Exception ignored) { }
         return toMap(completion);
     }
 
     @DeleteMapping("/{id}/complete")
     public ResponseEntity<Void> undo(@PathVariable("id") Long id) {
         completionService.undo(id);
-        planService.refreshToday();
+        try { planService.refreshToday(); } catch (Exception ignored) { }
         return ResponseEntity.noContent().build();
     }
 

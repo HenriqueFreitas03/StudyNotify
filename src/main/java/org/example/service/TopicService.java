@@ -1,7 +1,9 @@
 package org.example.service;
 
-import org.example.entity.Topic;
-import org.example.repository.TopicRepository;
+import org.example.entity.*;
+import org.example.repository.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -11,10 +13,54 @@ import java.util.List;
 @Service
 public class TopicService {
 
-    private final TopicRepository repository;
+    private static final Logger log = LoggerFactory.getLogger(TopicService.class);
 
-    public TopicService(TopicRepository repository) {
+    private final TopicRepository repository;
+    private final SummaryRepository summaryRepository;
+    private final RoadmapNodeRepository roadmapNodeRepository;
+    private final QuestionRepository questionRepository;
+    private final FlashcardRepository flashcardRepository;
+    private final ExerciseRepository exerciseRepository;
+    private final DocumentRepository documentRepository;
+    private final StudyNoteRepository studyNoteRepository;
+    private final StudySessionRepository studySessionRepository;
+    private final FeedSourceRepository feedSourceRepository;
+    private final FeedItemRepository feedItemRepository;
+    private final RoadmapItemRepository roadmapItemRepository;
+    private final QuestionDraftRepository questionDraftRepository;
+    private final StudyPlanTaskRepository studyPlanTaskRepository;
+    private final StudyRunRepository studyRunRepository;
+
+    public TopicService(TopicRepository repository,
+                        SummaryRepository summaryRepository,
+                        RoadmapNodeRepository roadmapNodeRepository,
+                        QuestionRepository questionRepository,
+                        FlashcardRepository flashcardRepository,
+                        ExerciseRepository exerciseRepository,
+                        DocumentRepository documentRepository,
+                        StudyNoteRepository studyNoteRepository,
+                        StudySessionRepository studySessionRepository,
+                        FeedSourceRepository feedSourceRepository,
+                        FeedItemRepository feedItemRepository,
+                        RoadmapItemRepository roadmapItemRepository,
+                        QuestionDraftRepository questionDraftRepository,
+                        StudyPlanTaskRepository studyPlanTaskRepository,
+                        StudyRunRepository studyRunRepository) {
         this.repository = repository;
+        this.summaryRepository = summaryRepository;
+        this.roadmapNodeRepository = roadmapNodeRepository;
+        this.questionRepository = questionRepository;
+        this.flashcardRepository = flashcardRepository;
+        this.exerciseRepository = exerciseRepository;
+        this.documentRepository = documentRepository;
+        this.studyNoteRepository = studyNoteRepository;
+        this.studySessionRepository = studySessionRepository;
+        this.feedSourceRepository = feedSourceRepository;
+        this.feedItemRepository = feedItemRepository;
+        this.roadmapItemRepository = roadmapItemRepository;
+        this.questionDraftRepository = questionDraftRepository;
+        this.studyPlanTaskRepository = studyPlanTaskRepository;
+        this.studyRunRepository = studyRunRepository;
     }
 
     @PostConstruct
@@ -88,7 +134,79 @@ public class TopicService {
 
     @Transactional
     public void delete(Long id) {
-        repository.deleteById(id);
+        Topic topic = repository.findById(id).orElse(null);
+        if (topic == null) return;
+
+        List<Summary> summaries = safe(summaryRepository.findByTopicId(id));
+        for (Summary s : summaries) s.setTopic(null);
+        if (!summaries.isEmpty()) summaryRepository.saveAll(summaries);
+
+        List<RoadmapNode> nodes = safe(roadmapNodeRepository.findAll()).stream()
+                .filter(n -> n.getTopic() != null && id.equals(n.getTopic().getId())).toList();
+        for (RoadmapNode n : nodes) n.setTopic(null);
+        if (!nodes.isEmpty()) roadmapNodeRepository.saveAll(nodes);
+
+        List<Question> questions = safe(questionRepository.findByTopicId(id));
+        for (Question q : questions) q.setTopic(null);
+        if (!questions.isEmpty()) questionRepository.saveAll(questions);
+
+        List<Flashcard> flashcards = safe(flashcardRepository.findAll()).stream()
+                .filter(f -> f.getTopic() != null && id.equals(f.getTopic().getId())).toList();
+        for (Flashcard f : flashcards) f.setTopic(null);
+        if (!flashcards.isEmpty()) flashcardRepository.saveAll(flashcards);
+
+        List<Exercise> exercises = safe(exerciseRepository.findByTopicId(id));
+        for (Exercise e : exercises) e.setTopic(null);
+        if (!exercises.isEmpty()) exerciseRepository.saveAll(exercises);
+
+        List<Document> documents = safe(documentRepository.findByTopicId(id));
+        for (Document d : documents) d.setTopic(null);
+        if (!documents.isEmpty()) documentRepository.saveAll(documents);
+
+        List<StudyNote> notes = safe(studyNoteRepository.findAll()).stream()
+                .filter(n -> n.getTopic() != null && id.equals(n.getTopic().getId())).toList();
+        for (StudyNote n : notes) n.setTopic(null);
+        if (!notes.isEmpty()) studyNoteRepository.saveAll(notes);
+
+        List<StudySession> sessions = safe(studySessionRepository.findAll()).stream()
+                .filter(s -> s.getTopic() != null && id.equals(s.getTopic().getId())).toList();
+        for (StudySession s : sessions) s.setTopic(null);
+        if (!sessions.isEmpty()) studySessionRepository.saveAll(sessions);
+
+        List<FeedSource> sources = safe(feedSourceRepository.findAll()).stream()
+                .filter(s -> s.getTopic() != null && id.equals(s.getTopic().getId())).toList();
+        for (FeedSource s : sources) s.setTopic(null);
+        if (!sources.isEmpty()) feedSourceRepository.saveAll(sources);
+
+        List<FeedItem> feedItems = safe(feedItemRepository.findByTopicId(id));
+        for (FeedItem item : feedItems) item.setTopic(null);
+        if (!feedItems.isEmpty()) feedItemRepository.saveAll(feedItems);
+
+        List<RoadmapItem> roadmapItems = safe(roadmapItemRepository.findAll()).stream()
+                .filter(r -> r.getTopic() != null && id.equals(r.getTopic().getId())).toList();
+        for (RoadmapItem r : roadmapItems) r.setTopic(null);
+        if (!roadmapItems.isEmpty()) roadmapItemRepository.saveAll(roadmapItems);
+
+        List<QuestionDraft> drafts = safe(questionDraftRepository.findByTopicId(id));
+        for (QuestionDraft d : drafts) d.setTopic(null);
+        if (!drafts.isEmpty()) questionDraftRepository.saveAll(drafts);
+
+        List<StudyPlanTask> planTasks = safe(studyPlanTaskRepository.findAll()).stream()
+                .filter(t -> id.equals(t.getTopicId())).toList();
+        for (StudyPlanTask t : planTasks) t.setTopicId(null);
+        if (!planTasks.isEmpty()) studyPlanTaskRepository.saveAll(planTasks);
+
+        List<StudyRun> runs = safe(studyRunRepository.findAll()).stream()
+                .filter(r -> id.equals(r.getTopicId())).toList();
+        for (StudyRun r : runs) r.setTopicId(null);
+        if (!runs.isEmpty()) studyRunRepository.saveAll(runs);
+
+        repository.delete(topic);
+        log.info("Topico {} removido e referencias desvinculadas", id);
+    }
+
+    private static <T> List<T> safe(List<T> list) {
+        return list == null ? List.of() : list;
     }
 
     public long count() {

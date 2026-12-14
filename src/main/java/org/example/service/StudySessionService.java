@@ -46,7 +46,7 @@ public class StudySessionService {
     public void delete(Long id) { repository.deleteById(id); }
 
     public int totalFocusMinutes() {
-        Integer v = repository.totalFocusMinutes();
+        Integer v = repository.totalFocusMinutes(StudySession.Type.FOCUS);
         return v == null ? 0 : v;
     }
 }
