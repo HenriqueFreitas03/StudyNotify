@@ -742,3 +742,117 @@ Objetivo: transformar o "Hoje" atual (1 resumo + N questoes + 1 exercicio, sem p
 - [x] Relatorio de coverage mostra 100% dos nos com resumo CCS, >= 5 questoes e >= 1 exercicio.
 - [x] `mvn test` (156 testes) e `npm run build` sem regressao.
 ---
+
+
+---
+
+## Etapa K - Conte?do profundo + atividade do dia integrada ao roadmap (PLANEJADA)
+
+Objetivo: dar mais profundidade ao conte?do e fazer da "Atividade do dia" o caminho principal de execu??o por roadmap, sem perder a consulta avulsa de conte?do.
+
+### Problema atual (confirmado no c?digo)
+- `StudyPlanService` cria plano por (dia, `roadmapSlug`) e resolve 1 n? (next recommended). Tarefas atuais: `READ_CONTENT`, `ANSWER_QUESTIONS`, `DO_EXERCISE` (1 exerc?cio), `REVIEW_FLASHCARDS`, `COMPLETE_NODE`.
+- O n? conclui quando as demais tarefas concluem (bom), mas o pacote de estudo do n? ? raso: 1 resumo + quest?es por t?pico + 1 exerc?cio; n?o h? crit?rio de quiz (acerto), n?o h? conjunto guiado por n?, n?o h? trilha de atividades por roadmap al?m do next node.
+- Conte?do existe, mas a profundidade/consist?ncia por n? ? desigual; busca (`/api/search`) ? simples (topics/summaries/nodes, filtro por texto em mem?ria) e n?o cobre exerc?cios/quest?es/flashcards.
+- H? risco de conte?do "solto" sem contexto quando `topicId` falta (j? mitigado parcialmente), e de exerc?cios/quest?es gen?ricas.
+
+### Resultado esperado
+- Cada roadmap tem sua atividade do dia (plano do dia vinculado ao slug do roadmap selecionado).
+- O usu?rio completa o roadmap principalmente pelas atividades do dia (ler + praticar + responder + revisar), n?o s? marcando documenta??o.
+- Cada n? TOPIC vira um "Study Pack" completo e consult?vel avulso.
+- Conte?do mais profundo (documenta??o/guia), com exemplos, erros comuns, refer?ncias oficiais e pr?tica.
+
+### Modelo alvo (incremental)
+
+#### K1 ? Study Pack por n? (conte?do)
+- `RoadmapNode` (j? tem `summaryId`, `topicId`, `docsUrl`): manter como ?ncora.
+- Novo (a definir, m?nimo): `StudyPack`/metadados por n? OU conven??o por `topicId` + `nodeId` sem nova tabela complexa.
+  - Op??o preferida (incremental): **n?o criar entidade nova**; usar `topicId` do n? como chave do pacote e armazenar composi??o por consultas + metas.
+  - Opcional (se necess?rio): `StudyActivityTemplate` (nodeId, type, target, minScore, order) ? s? se a regra por meta global n?o bastar.
+- Conte?do m?nimo por n? TOPIC (coverage):
+  - 1 resumo principal CCS aprofundado (se??es: vis?o geral, conceitos-chave, como funciona, exemplo pr?tico, erros comuns/trade-offs, quando usar/evitar, checklist, refer?ncias oficiais).
+  - 1 guia r?pido/checklist (pode ser se??o/bloco do resumo ou summary separado vinculado ao t?pico).
+  - >= 8 quest?es (misto: conceito/cen?rio/armadilha) com explica??o.
+  - >= 5 flashcards.
+  - >= 2 exerc?cios (1 guiado + 1 aplica??o) com enunciado, crit?rios, dica/solu??o.
+  - `docsUrl` oficial v?lida.
+
+#### K2 ? Atividade do dia por roadmap (execu??o)
+- `StudyPlan` j? ? por (data, `roadmapSlug`): manter; expor sele??o de roadmap na UI "Hoje".
+- Expandir tarefas do plano por n?:
+  - `READ_CONTENT` (resumo principal; progresso por p?ginas).
+  - `PRACTICE_FLASHCARDS` / `REVIEW_FLASHCARDS` (revis?o SRS do t?pico).
+  - `ANSWER_QUESTIONS` (quiz do n?/t?pico; registrar acertos/total do dia).
+  - `DO_EXERCISE` (1..N exerc?cios do n?; rastrear conclus?o por exerc?cio).
+  - `REFLECT_NOTE` (opcional, a definir) ou checklist de compreens?o.
+  - `COMPLETE_NODE` (s? quando crit?rios m?nimos cumpridos).
+- Crit?rios de conclus?o do n? (configur?veis, defaults):
+  - leitura conclu?da;
+  - >= X quest?es respondidas no dia para o t?pico do n?;
+  - >= Y% de acerto no quiz do n? (a definir; default inicial poss?vel: sem m?nimo r?gido, apenas registrado) ? marcar como "a definir".
+  - >= 1 exerc?cio conclu?do;
+  - revis?o de flashcards devidos conclu?da (ou 0 devidos).
+- `StudyPlanService`: montar tarefas com base no pacote real do n? (contagens dispon?veis), registrar progresso por fonte (reading/question attempts/exercise completions/flashcard reviews).
+
+#### K3 ? Conte?do avulso e busca
+- Manter conte?do consult?vel fora do plano: p?ginas/abas de Resumos, Quest?es, Flashcards, Exerc?cios, Roadmap.
+- Evoluir `/api/search?q=` para busca unificada com tipo (`summary|question|flashcard|exercise|node|topic`) e filtros simples (`topicId`, `roadmapSlug`, `difficulty`).
+- UI: busca global com agrupamento por tipo e a??o ("abrir", "praticar", "adicionar ao plano" ? a??o de adicionar a definir).
+
+### Arquivos a criar/alterar (previs?o)
+
+Backend:
+- `src/main/java/org/example/service/StudyPlanService.java` ? montar tarefas por pacote do n?; crit?rios de conclus?o; suporte a m?ltiplos exerc?cios/quiz por n?.
+- `src/main/java/org/example/entity/StudyPlanTask.java` ? (se necess?rio) campos para meta extra (`minScore`/`metadata`/`targetExerciseCount`) ou tipo novo; manter compatibilidade `ddl-auto=update`.
+- `src/main/java/org/example/entity/StudyPlanTaskItem.java` (opcional) ? itens filhos (exerc?cio/quest?o) quando 1 task precisar rastrear N itens.
+- `src/main/java/org/example/repository/StudyPlanTaskItemRepository.java` (opcional).
+- `src/main/java/org/example/controller/StudyPlanController.java` ? endpoint de plano por roadmap/data, concluir item, resumo do dia.
+- `src/main/java/org/example/service/ContentCoverageService.java` ? ampliar coverage por n?: quest?es por n?, exerc?cios por n?, flashcards por n?, docsUrl, profundidade CCS.
+- `src/main/java/org/example/service/CuratedContentSeedService.java` / `ContentSeedWriter.java` / `*SeedService` ? ampliar conte?do curado por t?pico/n? (mais quest?es/exerc?cios/flashcards/resumos profundos).
+- `src/main/java/org/example/controller/SearchController.java` ? filtros/tipos; incluir exerc?cios/quest?es/flashcards.
+- `src/main/java/org/example/dto/*` ? DTOs de plano/pack/busca (evitar expor entidades lazy).
+- `src/main/resources/db/migration/*` (prod) ? migration Flyway apenas se houver novo campo/tabela.
+
+Frontend:
+- `frontend/src/StudyPage.tsx` ? aba "Hoje" por roadmap; checklist de atividades; estado de conclus?o; acesso avulso.
+- `frontend/src/RoadmapView.tsx` ? mostrar pacote do n? (resumo, quest?es, exerc?cios, flashcards, docs) e CTA "estudar no plano do dia".
+- `frontend/src/api.ts` ? novos endpoints/filtros.
+- `frontend/src/styles.css` ? estilos dos novos blocos.
+
+Documenta??o/planejamento:
+- `PROJECT.md` (este plano).
+- Nota Obsidian `Projetos/StudyNotify.md` (status/a??es).
+
+### Etapas de implementa??o (incrementais)
+- [ ] K0 ? Levantamento/contrato: mapear payload atual do "Hoje" e da UI; definir crit?rios m?nimos de conclus?o do n? (a definir com usu?rio).
+- [ ] K1 ? Cobertura de conte?do por n?: ampliar `ContentCoverageService` para medir pack completo por n?; relat?rio por roadmap.
+- [ ] K2 ? Curadoria/seed de conte?do profundo: completar n?s priorit?rios (backend/fundamentos primeiro, a definir) com resumo CCS profundo + quest?es + exerc?cios + flashcards + docsUrl.
+- [ ] K3 ? Plano do dia por roadmap: UI seleciona roadmap; `StudyPlanService` gera tarefas do pacote do n?; m?ltiplos exerc?cios/quest?es rastre?veis.
+- [ ] K4 ? Conclus?o por atividades: completar n? via crit?rios (n?o s? leitura); exibir progresso claro (x/y, % acerto).
+- [ ] K5 ? Busca avulsa unificada: filtros por tipo/t?pico/roadmap; abrir/praticar conte?do fora do plano.
+- [ ] K6 ? QA/valida??o: testes service/controller, `mvn test`, `npm run build`, valida??o manual do fluxo "Hoje -> n? -> concluir -> pr?ximo".
+
+### Edge cases
+- N? sem `topicId`/summary/exerc?cios: plano deve degradar com seguran?a (tarefas indispon?veis marcadas como sem alvo, sem bloquear outras).
+- Roadmap sem pr?ximo n? (todos DONE): "Hoje" mostra estado conclu?do + op??o de revis?o/refor?o.
+- Quest?es/exerc?cios insuficientes: `targetCount` limitado ao dispon?vel; coverage aponta lacuna.
+- Troca de roadmap no "Hoje": n?o misturar tarefas do plano de outro slug/data.
+- Conclus?o duplicada/idempotente: reabrir/refresh n?o duplica contagem nem rebaixa n? DONE.
+- Conte?do avulso vs plano: praticar fora do "Hoje" pode contar para o progresso? (a definir; default sugerido: contar tentativas/conclus?es do dia por t?pico do n?).
+- Migra??o Flyway/H2: novos campos nullable/default; sem quebrar dados existentes.
+- Busca em mem?ria pode ficar pesada com mais entidades: avaliar pagina??o/consulta por reposit?rio.
+- Encoding/mojibake em textos seed: manter UTF-8.
+
+### Crit?rios de aceite
+- [ ] Selecionar um roadmap em "Hoje" gera/mostra plano do dia daquele roadmap.
+- [ ] O plano do dia mostra pacote do n? atual: resumo, quest?es, flashcards e exerc?cios com progresso.
+- [ ] Concluir as atividades requeridas marca o n? como DONE e avan?a o pr?ximo recomendado.
+- [ ] Cada n? TOPIC dos roadmaps priorizados atinge metas m?nimas de conte?do (summary CCS + quest?es + flashcards + exerc?cios + docsUrl).
+- [ ] Busca global encontra conte?do avulso por tipo (incluindo quest?es/exerc?cios/flashcards) e permite abrir/praticar.
+- [ ] `mvn test` e `npm run build` passam; sem regress?o no fluxo atual.
+
+### Riscos / decis?es em aberto
+- Crit?rio de acerto m?nimo no quiz para concluir n?: a definir.
+- Contar pr?tica avulsa no progresso do dia: a definir (sugest?o: sim, quando t?pico/n? coincide).
+- Modelar itens por tarefa (`StudyPlanTaskItem`) vs. c?lculo por consultas: a definir conforme necessidade de rastreio por exerc?cio.
+- Prioridade de trilhas para curadoria profunda: a definir (sugest?o: fundamentos/backend primeiro).
