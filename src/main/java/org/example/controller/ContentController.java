@@ -36,14 +36,24 @@ public class ContentController {
     }
 
     @GetMapping("/coverage/nodes")
-    public ResponseEntity<List<NodeCoverage>> nodeCoverage() {
-        List<NodeCoverage> data = coverageService.nodeCoverage();
+    public ResponseEntity<List<NodeCoverage>> nodeCoverage(
+            @RequestParam(name = "slug", required = false) String slug) {
+        List<NodeCoverage> data = (slug == null || slug.isBlank())
+                ? coverageService.nodeCoverage()
+                : coverageService.nodeCoverageByRoadmap(slug);
+        return ResponseEntity.ok(data == null ? List.of() : data);
+    }
+
+    @GetMapping("/coverage/nodes/report")
+    public ResponseEntity<List<Map<String, Object>>> nodeCoverageReport() {
+        List<Map<String, Object>> data = coverageService.nodeCoverageReport();
         return ResponseEntity.ok(data == null ? List.of() : data);
     }
 
     @PostMapping("/coverage/fill")
-    public ResponseEntity<Map<String, Object>> fillCoverage() {
-        return ResponseEntity.ok(coverageService.fillNodeCoverage());
+    public ResponseEntity<Map<String, Object>> fillCoverage(
+            @RequestParam(name = "slug", required = false) String slug) {
+        return ResponseEntity.ok(coverageService.fillNodeCoverage(slug));
     }
 
     @GetMapping("/gaps")

@@ -49,14 +49,14 @@ public class ContentCoverageService {
     @Value("${studynotify.content.min-exercises:3}")
     private int minExercises = 3;
 
-    @Value("${studynotify.content.node.min-questions:5}")
-    private int nodeMinQuestions = 5;
+    @Value("${studynotify.content.node.min-questions:8}")
+    private int nodeMinQuestions = 8;
 
-    @Value("${studynotify.content.node.min-flashcards:3}")
-    private int nodeMinFlashcards = 3;
+    @Value("${studynotify.content.node.min-flashcards:5}")
+    private int nodeMinFlashcards = 5;
 
-    @Value("${studynotify.content.node.min-exercises:1}")
-    private int nodeMinExercises = 1;
+    @Value("${studynotify.content.node.min-exercises:2}")
+    private int nodeMinExercises = 2;
 
     public static final List<String> CCS_SECTIONS = List.of(
             "Visao geral", "Conceitos-chave", "Funcionamento interno", "Exemplo pratico",
@@ -171,30 +171,88 @@ public class ContentCoverageService {
         long f = topicId == null ? 0 : nullSafe(flashcardService.findAll(topicId)).size();
         long e = topicId == null || exerciseService == null ? 0 : nullSafe(exerciseService.findAll(topicId, null)).size();
         boolean summaryComplete = summary != null && isComplete(summary.getContent());
+        String docsUrl = node.getDocsUrl();
+        boolean hasDocsUrl = docsUrl != null && !docsUrl.isBlank();
 
         List<String> missing = new ArrayList<>();
         if (summary == null) missing.add("resumo");
         else if (!summaryComplete) missing.add("resumo CCS");
-        if (q < nodeMinQuestions) missing.add("questões<" + nodeMinQuestions);
+        if (q < nodeMinQuestions) missing.add("questoes<" + nodeMinQuestions);
         if (f < nodeMinFlashcards) missing.add("flashcards<" + nodeMinFlashcards);
-        if (e < nodeMinExercises) missing.add("exercícios<" + nodeMinExercises);
+        if (e < nodeMinExercises) missing.add("exercicios<" + nodeMinExercises);
+        if (!hasDocsUrl) missing.add("docsUrl");
 
         boolean complete = missing.isEmpty();
         return new NodeCoverage(node.getId(),
                 node.getRoadmap() == null ? null : node.getRoadmap().getSlug(),
                 node.getTitle(), topicId, topic == null ? null : topic.getName(),
-                summary == null ? null : summary.getId(), summaryComplete, q, f, e, complete, missing);
+                summary == null ? null : summary.getId(), summaryComplete, q, f, e,
+                docsUrl, hasDocsUrl, complete, missing);
     }
 
+    @Transactional(readOnly = true)
+    public List<NodeCoverage> nodeCoverageByRoadmap(String slug) {
+        if (slug == null || slug.isBlank()) return nodeCoverage();
+        String normalized = slug.trim().toLowerCase(Locale.ROOT);
+        return nodeCoverage().stream()
+                .filter(c -> c.roadmapSlug() != null && c.roadmapSlug().equalsIgnoreCase(normalized))
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> nodeCoverageReport() {
+        List<NodeCoverage> all = nodeCoverage();
+        Map<String, List<NodeCoverage>> byRoadmap = new HashMap<>();
+        for (NodeCoverage c : all) {
+            String key = c.roadmapSlug() == null ? "(sem-roadmap)" : c.roadmapSlug();
+            byRoadmap.computeIfAbsent(key, k -> new ArrayList<>()).add(c);
+        }
+        List<Map<String, Object>> report = new ArrayList<>();
+        for (Map.Entry<String, List<NodeCoverage>> entry : byRoadmap.entrySet()) {
+            List<NodeCoverage> items = entry.getValue();
+            long complete = items.stream().filter(NodeCoverage::complete).count();
+            long missingSummary = items.stream().filter(c -> c.summaryId() == null).count();
+            long missingCcs = items.stream().filter(c -> c.summaryId() != null && !c.summaryComplete()).count();
+            long missingQuestions = items.stream().filter(c -> c.questions() < nodeMinQuestions).count();
+            long missingFlashcards = items.stream().filter(c -> c.flashcards() < nodeMinFlashcards).count();
+            long missingExercises = items.stream().filter(c -> c.exercises() < nodeMinExercises).count();
+            long missingDocs = items.stream().filter(c -> !c.hasDocsUrl()).count();
+            Map<String, Object> row = new HashMap<>();
+            row.put("roadmapSlug", entry.getKey());
+            row.put("nodesTotal", items.size());
+            row.put("nodesComplete", complete);
+            row.put("nodesIncomplete", items.size() - complete);
+            row.put("percentComplete", items.isEmpty() ? 0.0 : Math.round(complete * 10000.0 / items.size()) / 100.0);
+            row.put("missingSummary", missingSummary);
+            row.put("missingCcs", missingCcs);
+            row.put("missingQuestions", missingQuestions);
+            row.put("missingFlashcards", missingFlashcards);
+            row.put("missingExercises", missingExercises);
+            row.put("missingDocsUrl", missingDocs);
+            row.put("minQuestions", nodeMinQuestions);
+            row.put("minFlashcards", nodeMinFlashcards);
+            row.put("minExercises", nodeMinExercises);
+            report.add(row);
+        }
+        report.sort(Comparator.comparing(r -> String.valueOf(r.get("roadmapSlug"))));
+        return report;
+    }
     /**
      * Preenche conteudo faltante de todos os nos (idempotente): garante topico e
      * resumo vinculados, resumo CCS, >=5 questoes, >=1 exercicio e >=3 flashcards.
      */
     @Transactional
     public Map<String, Object> fillNodeCoverage() {
+        return fillNodeCoverage(null);
+    }
+
+    /** slug nulo/vazio = todas as trilhas (default adotado na Etapa K2). */
+    @Transactional
+    public Map<String, Object> fillNodeCoverage(String slug) {
         if (nodeRepository == null || writer == null || enrichmentService == null) {
             throw new IllegalStateException("preenchimento de conteudo indisponivel");
         }
+        String normalizedSlug = (slug == null || slug.isBlank()) ? null : slug.trim().toLowerCase(Locale.ROOT);
         int nodes = 0;
         int summaries = 0;
         int questionsCreated = 0;
@@ -203,6 +261,10 @@ public class ContentCoverageService {
 
         for (RoadmapNode node : nullSafe(nodeRepository.findAll())) {
             if (!RoadmapService.KIND_TOPIC.equals(node.getKind())) continue;
+            if (normalizedSlug != null) {
+                String nodeSlug = node.getRoadmap() == null ? null : node.getRoadmap().getSlug();
+                if (nodeSlug == null || !nodeSlug.equalsIgnoreCase(normalizedSlug)) continue;
+            }
             nodes++;
             Summary summary = resolveSummary(node);
             Topic topic = resolveTopic(node, summary);
@@ -226,7 +288,15 @@ public class ContentCoverageService {
             }
 
             if (!isComplete(summary.getContent())) {
-                summary = enrichmentService.enrichSummary(summary.getId(), false);
+                Summary enriched = enrichmentService.enrichSummary(summary.getId(), false);
+                if (enriched != null) summary = enriched;
+            }
+
+            String sourceUrl = summary == null ? null : summary.getSourceUrl();
+            if ((node.getDocsUrl() == null || node.getDocsUrl().isBlank())
+                    && sourceUrl != null && !sourceUrl.isBlank()) {
+                node.setDocsUrl(sourceUrl.trim());
+                nodeRepository.save(node);
             }
 
             if (curatedContentSeedService != null) {
@@ -263,15 +333,25 @@ public class ContentCoverageService {
                 fi++;
             }
 
-            if (e < nodeMinExercises) {
-                if (writer.createExercise(exerciseTitle(topic),
-                        "Aplique " + topic.getName() + " em um exemplo minimo: reproduza o conceito, altere parametros e registre o aprendizado.",
-                        "// TODO: implemente um exemplo de " + topic.getName(),
-                        "Explique com suas palavras, implemente o exemplo minimo e descreva os trade-offs de "
-                                + topic.getName() + ".",
+            int ei = 0;
+            while (e < nodeMinExercises && ei < 10) {
+                boolean guiado = ei % 2 == 0;
+                String variation = (ei / 2) == 0 ? "" : " (variacao " + (ei / 2 + 1) + ")";
+                String title = (guiado ? exerciseTitle(topic) : topic.getName() + ": aplicacao pratica") + variation;
+                String description = guiado
+                        ? "Aplique " + topic.getName() + " em um exemplo minimo: reproduza o conceito, altere parametros e registre o aprendizado."
+                        : "Resolva um cenario de " + topic.getName() + " do inicio ao fim e justifique as decisoes tomadas.";
+                String starter = guiado ? "// TODO: implemente um exemplo de " + topic.getName()
+                        : "// TODO: implemente o cenario completo de " + topic.getName();
+                String solution = guiado
+                        ? "Explique com suas palavras, implemente o exemplo minimo e descreva os trade-offs de " + topic.getName() + "."
+                        : "Implemente o cenario, valide o resultado e liste erros comuns evitados.";
+                if (writer.createExercise(title, description, starter, solution,
                         "MEDIUM", "seed", List.of("seed", "generico"), topic.getId())) {
                     exercisesCreated++;
+                    e++;
                 }
+                ei++;
             }
         }
 
@@ -279,6 +359,7 @@ public class ContentCoverageService {
         long complete = after.stream().filter(NodeCoverage::complete).count();
         Map<String, Object> result = new HashMap<>();
         result.put("status", "ok");
+        result.put("slug", normalizedSlug == null ? "all" : normalizedSlug);
         result.put("nodes", nodes);
         result.put("summariesCreated", summaries);
         result.put("questionsCreated", questionsCreated);
@@ -337,14 +418,16 @@ public class ContentCoverageService {
 
     private static String[] genericFlashcard(Topic topic, int index) {
         String name = topic.getName();
+        // front tem constraint unica por topico: repete o padrao apenas com variacao explicita.
+        String suffix = index < 3 ? "" : " (variacao " + (index / 3 + 1) + ")";
         return switch (index % 3) {
-            case 0 -> new String[]{"O que e " + name + "?",
+            case 0 -> new String[]{"O que e " + name + "?" + suffix,
                     topic.getDescription() == null || topic.getDescription().isBlank()
                             ? name + " e um conceito da trilha de estudos; explique a definicao e sua importancia."
                             : topic.getDescription()};
-            case 1 -> new String[]{"Boas praticas em " + name,
+            case 1 -> new String[]{"Boas praticas em " + name + suffix,
                     "Comece simples, defina requisitos, meca antes de otimizar, teste cenarios de falha e documente decisoes."};
-            default -> new String[]{"Como revisar " + name + "?",
+            default -> new String[]{"Como revisar " + name + "?" + suffix,
                     "Explique com suas palavras, implemente um exemplo minimo e liste os principais trade-offs."};
         };
     }

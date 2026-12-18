@@ -3,7 +3,7 @@ package org.example.dto;
 import java.util.List;
 
 /**
- * Cobertura de conteudo por no do roadmap: resumo CCS + questoes + flashcards + exercicios.
+ * Cobertura de conteudo por no do roadmap: resumo CCS + questoes + flashcards + exercicios + docsUrl.
  */
 public record NodeCoverage(
         Long nodeId,
@@ -16,6 +16,8 @@ public record NodeCoverage(
         long questions,
         long flashcards,
         long exercises,
+        String docsUrl,
+        boolean hasDocsUrl,
         boolean complete,
         List<String> missing
 ) {

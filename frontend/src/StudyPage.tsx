@@ -191,13 +191,19 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
   const [llmLoading, setLlmLoading] = useState(false);
   const [llmStatus, setLlmStatus] = useState<boolean | null>(null);
 
-  // search (I)
+  // search (I/K5)
   const [searchQ, setSearchQ] = useState('');
+  const [searchType, setSearchType] = useState('');
+  const [searchTopicId, setSearchTopicId] = useState<number | null>(null);
+  const [searchDifficulty, setSearchDifficulty] = useState('');
   const [searching, setSearching] = useState(false);
-  const [searchRes, setSearchRes] = useState<{topics:any[]; summaries:any[]; nodes:any[]}|null>(null);
+  const [searchRes, setSearchRes] = useState<{
+    topics:any[]; summaries:any[]; nodes:any[]; questions:any[]; flashcards:any[]; exercises:any[]
+  }|null>(null);
 
   // J - plano do dia / progresso
   const [planToday, setPlanToday] = useState<StudyPlanPayload | null>(null);
+  const [planRoadmaps, setPlanRoadmaps] = useState<{slug:string; title:string}[]>([]);
   const [planLoading, setPlanLoading] = useState(false);
   const [planError, setPlanError] = useState<string | null>(null);
   const [reading, setReading] = useState<Record<number, ReadingProgress>>({});
@@ -301,6 +307,14 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
       /* ignore */
     }
   }
+  async function loadPlanRoadmaps() {
+    try {
+      const data = await api<{slug:string; title:string}[]>('/api/study-plan/roadmaps');
+      setPlanRoadmaps(Array.isArray(data) ? data : []);
+    } catch {
+      setPlanRoadmaps([]);
+    }
+  }
   async function loadPlanToday(slug?: string) {
     setPlanLoading(true);
     setPlanError(null);
@@ -351,6 +365,7 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
     loadNotes();
     loadSessions();
     loadExercises();
+    loadPlanRoadmaps();
     loadPlanToday();
     loadReadingProgress();
     loadExerciseCompletions();
@@ -665,10 +680,17 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
     if (q.length < 2) { setSearchRes(null); return; }
     setSearching(true);
     try {
-      const r = await api<any>(`/api/search?q=${encodeURIComponent(q)}`);
-      setSearchRes({ topics: r.topics || [], summaries: r.summaries || [], nodes: r.nodes || [] });
+      const params = new URLSearchParams({ q });
+      if (searchType) params.set('type', searchType);
+      if (searchTopicId !== null) params.set('topicId', String(searchTopicId));
+      if (searchDifficulty) params.set('difficulty', searchDifficulty);
+      const r = await api<any>(`/api/search?${params.toString()}`);
+      setSearchRes({
+        topics: r.topics || [], summaries: r.summaries || [], nodes: r.nodes || [],
+        questions: r.questions || [], flashcards: r.flashcards || [], exercises: r.exercises || [],
+      });
     } catch {
-      setSearchRes({ topics: [], summaries: [], nodes: [] });
+      setSearchRes({ topics: [], summaries: [], nodes: [], questions: [], flashcards: [], exercises: [] });
     } finally {
       setSearching(false);
     }
@@ -824,8 +846,37 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
         </div>
         <div className="form-row" style={{ marginTop: 0 }}>
           <input className="input" value={searchQ} onChange={(e) => setSearchQ(e.target.value)}
-            placeholder="Buscar topicos, resumos ou nos do roadmap..."
+            placeholder="Buscar conteudo: topicos, resumos, questoes, flashcards, exercicios ou nos..."
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } }} />
+          <label className="field">
+            <span className="field__label">Tipo</span>
+            <select className="select" value={searchType} onChange={(e) => setSearchType(e.target.value)}>
+              <option value="">Todos</option>
+              <option value="topic">Topico</option>
+              <option value="summary">Resumo</option>
+              <option value="question">Questao</option>
+              <option value="flashcard">Flashcard</option>
+              <option value="exercise">Exercicio</option>
+              <option value="node">No do roadmap</option>
+            </select>
+          </label>
+          <label className="field">
+            <span className="field__label">Topico</span>
+            <select className="select" value={searchTopicId === null ? '' : String(searchTopicId)}
+              onChange={(e) => setSearchTopicId(e.target.value === '' ? null : Number(e.target.value))}>
+              <option value="">Todos</option>
+              {topics.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </label>
+          <label className="field">
+            <span className="field__label">Dificuldade</span>
+            <select className="select" value={searchDifficulty} onChange={(e) => setSearchDifficulty(e.target.value)}>
+              <option value="">Todas</option>
+              <option value="EASY">Facil</option>
+              <option value="MEDIUM">Medio</option>
+              <option value="HARD">Dificil</option>
+            </select>
+          </label>
           <Button onClick={runSearch} disabled={searching}>{searching ? 'Buscando...' : 'Buscar'}</Button>
         </div>
         {searchRes && (
@@ -852,7 +903,35 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
                 {n.summaryId && <Button variant="secondary" size="sm" onClick={() => openSummaryReader(n.summaryId, n.title, n.docsUrl)}>Abrir</Button>}
               </div>
             ))}
-            {searchRes.topics.length===0 && searchRes.summaries.length===0 && searchRes.nodes.length===0 && (
+            {searchRes.questions.map((q:any) => (
+              <div key={`q-${q.id}`} className="list__item">
+                <Badge tone="info">Questao</Badge>
+                <span className="checklist__label">{q.text}</span>
+                <span className="status small">{q.topicName || ''} {q.difficulty || ''}</span>
+                <Button variant="secondary" size="sm" onClick={() => {
+                  setFilterTopicId(q.topicId ?? null);
+                  setTab('questions');
+                }}>Praticar</Button>
+              </div>
+            ))}
+            {searchRes.flashcards.map((f:any) => (
+              <div key={`f-${f.id}`} className="list__item">
+                <Badge>Flashcard</Badge>
+                <span className="checklist__label">{f.front}</span>
+                <span className="status small">{f.topicName || ''}</span>
+                <Button variant="secondary" size="sm" onClick={() => { setTab('flashcards'); }}>Revisar</Button>
+              </div>
+            ))}
+            {searchRes.exercises.map((e:any) => (
+              <div key={`e-${e.id}`} className="list__item">
+                <Badge tone="warning">Exercicio</Badge>
+                <span className="checklist__label">{e.title}</span>
+                <span className="status small">{e.topicName || ''} {e.difficulty || ''}</span>
+                <Button variant="secondary" size="sm" onClick={() => { setTab('exercises'); }}>Abrir</Button>
+              </div>
+            ))}
+            {searchRes.topics.length===0 && searchRes.summaries.length===0 && searchRes.nodes.length===0
+              && searchRes.questions.length===0 && searchRes.flashcards.length===0 && searchRes.exercises.length===0 && (
               <p className="status">Nenhum resultado.</p>
             )}
           </div>
@@ -866,6 +945,8 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
             <StudyTaskList
               plan={planToday}
               loading={planLoading}
+              roadmaps={planRoadmaps}
+              onSelectRoadmap={(slug) => { loadPlanToday(slug); }}
               onTaskAction={handleTaskAction}
               onAdjust={adjustTask}
               onRefresh={refreshPlan}
@@ -1018,7 +1099,10 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
       )}
 
       {tab === 'roadmaps' && (
-        <RoadmapView onOpenSummary={openSummaryReader} />
+        <RoadmapView
+          onOpenSummary={openSummaryReader}
+          onStudyNode={(roadmapSlug) => { loadPlanToday(roadmapSlug); setTab('today'); }}
+        />
       )}
 
       {tab === 'summaries' && (

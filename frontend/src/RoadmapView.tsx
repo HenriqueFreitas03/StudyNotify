@@ -41,8 +41,19 @@ export interface NodeCoverage {
   questions: number;
   flashcards: number;
   exercises: number;
+  docsUrl: string | null;
+  hasDocsUrl: boolean;
   complete: boolean;
   missing: string[];
+}
+
+export interface CoverageReportRow {
+  roadmapSlug: string;
+  nodesTotal: number;
+  nodesComplete: number;
+  minQuestions: number;
+  minFlashcards: number;
+  minExercises: number;
 }
 
 export interface RoadmapGraph {
@@ -75,6 +86,7 @@ export interface RoadmapProgress {
 
 interface Props {
   onOpenSummary: (summaryId: number, title: string, docsUrl?: string) => void;
+  onStudyNode?: (roadmapSlug: string) => void;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -95,13 +107,14 @@ function percentOf(nodes: RoadmapNode[]): number {
   return Math.round((done * 10000) / nodes.length) / 100;
 }
 
-export default function RoadmapView({ onOpenSummary }: Props) {
+export default function RoadmapView({ onOpenSummary, onStudyNode }: Props) {
   const [roadmaps, setRoadmaps] = useState<RoadmapSummary[]>([]);
   const [slug, setSlug] = useState('');
   const [graph, setGraph] = useState<RoadmapGraph | null>(null);
   const [progress, setProgress] = useState<RoadmapProgress | null>(null);
   const [next, setNext] = useState<RoadmapNode | null>(null);
   const [coverage, setCoverage] = useState<Record<number, NodeCoverage>>({});
+  const [thresholds, setThresholds] = useState({ minQuestions: 8, minFlashcards: 5, minExercises: 2 });
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -124,11 +137,12 @@ export default function RoadmapView({ onOpenSummary }: Props) {
     setLoading(true);
     setError('');
     try {
-      const [g, p, n, coverageData] = await Promise.all([
+      const [g, p, n, coverageData, report] = await Promise.all([
         api<RoadmapGraph>(`/api/roadmaps/${target}`),
         api<RoadmapProgress>(`/api/roadmaps/${target}/progress`).catch(() => null),
         api<RoadmapNode | null>(`/api/roadmaps/${target}/next`).catch(() => null),
-        api<NodeCoverage[]>('/api/content/coverage/nodes').catch(() => []),
+        api<NodeCoverage[]>(`/api/content/coverage/nodes?slug=${encodeURIComponent(target)}`).catch(() => []),
+        api<CoverageReportRow[]>('/api/content/coverage/nodes/report').catch(() => []),
       ]);
       setGraph(g);
       setProgress(p);
@@ -136,6 +150,12 @@ export default function RoadmapView({ onOpenSummary }: Props) {
       const map: Record<number, NodeCoverage> = {};
       for (const c of coverageData) map[c.nodeId] = c;
       setCoverage(map);
+      const row = report.find((r) => r.roadmapSlug === target);
+      setThresholds(row ? {
+        minQuestions: row.minQuestions,
+        minFlashcards: row.minFlashcards,
+        minExercises: row.minExercises,
+      } : { minQuestions: 8, minFlashcards: 5, minExercises: 2 });
     } catch {
       setGraph(null);
       setProgress(null);
@@ -359,6 +379,11 @@ export default function RoadmapView({ onOpenSummary }: Props) {
               <Button onClick={() => openSummary(selected)} disabled={!selected.summaryId}>
                 Abrir conteudo
               </Button>
+              {onStudyNode && (
+                <Button variant="secondary" onClick={() => onStudyNode(slug)}>
+                  Estudar no plano do dia
+                </Button>
+              )}
               {selected.status !== 'IN_PROGRESS' && (
                 <Button variant="secondary" onClick={() => setNodeStatus(selected, 'IN_PROGRESS')}>
                   Em andamento
@@ -392,9 +417,10 @@ export default function RoadmapView({ onOpenSummary }: Props) {
               if (!cov) return null;
               const steps = [
                 { label: `Resumo CCS${cov.summaryComplete ? '' : ` (${cov.missing.includes('resumo') ? 'sem resumo' : 'incompleto'})`}`, done: cov.summaryComplete, count: null as number | null },
-                { label: `Questoes (${cov.questions}/5)`, done: cov.questions >= 5, count: cov.questions },
-                { label: `Exercicios (${cov.exercises}/1)`, done: cov.exercises >= 1, count: cov.exercises },
-                { label: `Flashcards (${cov.flashcards}/3)`, done: cov.flashcards >= 3, count: cov.flashcards },
+                { label: `Questoes (${cov.questions}/${thresholds.minQuestions})`, done: cov.questions >= thresholds.minQuestions, count: cov.questions },
+                { label: `Exercicios (${cov.exercises}/${thresholds.minExercises})`, done: cov.exercises >= thresholds.minExercises, count: cov.exercises },
+                { label: `Flashcards (${cov.flashcards}/${thresholds.minFlashcards})`, done: cov.flashcards >= thresholds.minFlashcards, count: cov.flashcards },
+                { label: cov.hasDocsUrl ? 'Docs oficiais' : 'Docs oficiais (ausente)', done: cov.hasDocsUrl, count: null },
                 { label: 'No concluido', done: selected.status === 'DONE', count: null },
               ];
               return (

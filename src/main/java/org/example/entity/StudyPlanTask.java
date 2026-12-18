@@ -57,6 +57,10 @@ public class StudyPlanTask {
     @Column(name = "topic_id")
     private Long topicId;
 
+    /** Nota minima (%) exigida em ANSWER_QUESTIONS; 0 = sem bloqueio por acerto. */
+    @Column(name = "min_score")
+    private int minScore = 0;
+
     @Column(name = "order_index", nullable = false)
     private int orderIndex = 0;
 
@@ -78,6 +82,8 @@ public class StudyPlanTask {
     public void setExerciseId(Long exerciseId) { this.exerciseId = exerciseId; }
     public Long getTopicId() { return topicId; }
     public void setTopicId(Long topicId) { this.topicId = topicId; }
+    public int getMinScore() { return minScore; }
+    public void setMinScore(int minScore) { this.minScore = minScore; }
     public int getOrderIndex() { return orderIndex; }
     public void setOrderIndex(int orderIndex) { this.orderIndex = orderIndex; }
 }

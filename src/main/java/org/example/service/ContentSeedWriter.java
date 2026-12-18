@@ -2,6 +2,7 @@ package org.example.service;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,7 +29,8 @@ public class ContentSeedWriter {
         try {
             questionService.create(text, options, correctAnswer, explanation, category, topicId);
             return true;
-        } catch (DataIntegrityViolationException e) {
+        } catch (DataIntegrityViolationException | UnexpectedRollbackException e) {
+            // seed best-effort: duplicata/atualizacao concorrente nao deve abortar o lote.
             return false;
         }
     }
@@ -41,7 +43,8 @@ public class ContentSeedWriter {
             questionService.create(text, options, correctAnswer, explanation, category,
                     difficulty, tags, type, codeSnippet, topicId);
             return true;
-        } catch (DataIntegrityViolationException e) {
+        } catch (DataIntegrityViolationException | UnexpectedRollbackException e) {
+            // seed best-effort: duplicata/atualizacao concorrente nao deve abortar o lote.
             return false;
         }
     }
@@ -51,7 +54,8 @@ public class ContentSeedWriter {
         try {
             flashcardService.create(front, back, topicId);
             return true;
-        } catch (DataIntegrityViolationException e) {
+        } catch (DataIntegrityViolationException | UnexpectedRollbackException e) {
+            // seed best-effort: duplicata/atualizacao concorrente nao deve abortar o lote.
             return false;
         }
     }
@@ -62,7 +66,8 @@ public class ContentSeedWriter {
         try {
             flashcardService.create(front, back, difficulty, tags, topicId);
             return true;
-        } catch (DataIntegrityViolationException e) {
+        } catch (DataIntegrityViolationException | UnexpectedRollbackException e) {
+            // seed best-effort: duplicata/atualizacao concorrente nao deve abortar o lote.
             return false;
         }
     }
@@ -75,7 +80,8 @@ public class ContentSeedWriter {
             exerciseService.create(title, description, starterCode, solution,
                     difficulty, category, tags, topicId);
             return true;
-        } catch (DataIntegrityViolationException e) {
+        } catch (DataIntegrityViolationException | UnexpectedRollbackException e) {
+            // seed best-effort: duplicata/atualizacao concorrente nao deve abortar o lote.
             return false;
         }
     }

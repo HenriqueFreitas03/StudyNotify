@@ -90,6 +90,11 @@ public class StudyPlanController {
         return planService.adjustTaskProgress(id, delta == null ? 1 : delta);
     }
 
+    @GetMapping("/roadmaps")
+    public java.util.List<Map<String, Object>> roadmaps() {
+        return planService.roadmapOptions();
+    }
+
     @GetMapping("/goal")
     public StudyGoal goal() {
         return goalService.get();

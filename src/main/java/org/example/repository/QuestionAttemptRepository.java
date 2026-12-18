@@ -32,4 +32,10 @@ public interface QuestionAttemptRepository extends JpaRepository<QuestionAttempt
 
     @Query("select count(a) from QuestionAttempt a where a.createdAt >= :since and a.question.topic.id = :topicId")
     long countSinceAndTopic(@Param("since") java.time.LocalDateTime since, @Param("topicId") Long topicId);
+
+    @Query("select count(a) from QuestionAttempt a where a.correct = true and a.createdAt >= :since")
+    long countCorrectSince(@Param("since") java.time.LocalDateTime since);
+
+    @Query("select count(a) from QuestionAttempt a where a.correct = true and a.createdAt >= :since and a.question.topic.id = :topicId")
+    long countCorrectSinceAndTopic(@Param("since") java.time.LocalDateTime since, @Param("topicId") Long topicId);
 }

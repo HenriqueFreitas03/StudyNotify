@@ -9,6 +9,7 @@ import org.example.repository.SummaryRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +39,47 @@ public class RoadmapCurationService {
      * Garante que todo TOPIC tenha summary e docsUrl fallback (quando existir no summary).
      * Idempotente; nao sobrescreve conteudo existente.
      */
+    /** Aplica a curadoria em todas as trilhas (default da Etapa K2). */
+    @Transactional
+    public Map<String, Object> curateAll() {
+        List<Roadmap> roadmaps = roadmapRepository.findAll();
+        int roadmapsProcessed = 0;
+        int linked = 0;
+        int created = 0;
+        int enriched = 0;
+        List<Map<String, Object>> details = new ArrayList<>();
+        for (Roadmap roadmap : roadmaps) {
+            if (roadmap == null || roadmap.getSlug() == null) continue;
+            try {
+                Map<String, Object> r = curateMissingSummaries(roadmap.getSlug());
+                roadmapsProcessed++;
+                linked += intOf(r.get("linked"));
+                created += intOf(r.get("created"));
+                enriched += intOf(r.get("enriched"));
+                details.add(r);
+            } catch (Exception e) {
+                Map<String, Object> err = new LinkedHashMap<>();
+                err.put("slug", roadmap.getSlug());
+                err.put("error", String.valueOf(e.getMessage()));
+                details.add(err);
+            }
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("status", "ok");
+        result.put("roadmapsProcessed", roadmapsProcessed);
+        result.put("linked", linked);
+        result.put("created", created);
+        result.put("enriched", enriched);
+        result.put("roadmaps", details);
+        return result;
+    }
+
+    private static int intOf(Object value) {
+        if (value == null) return 0;
+        try { return Integer.parseInt(String.valueOf(value)); }
+        catch (NumberFormatException e) { return 0; }
+    }
+
     @Transactional
     public Map<String, Object> curateMissingSummaries(String slug) {
         Roadmap roadmap = roadmapRepository.findBySlugIgnoreCase(slug)

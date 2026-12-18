@@ -145,6 +145,7 @@ class ContentCoverageServiceTest {
         node.setKind(RoadmapService.KIND_TOPIC);
         node.setTopic(topic);
         node.setSummary(summary);
+        node.setDocsUrl("https://docs.example.com");
         return node;
     }
 
@@ -185,8 +186,101 @@ class ContentCoverageServiceTest {
         NodeCoverage coverage = nodeService.coverageOf(nodeWith(topic, summary));
         assertFalse(coverage.complete());
         assertTrue(coverage.missing().contains("resumo CCS"));
-        assertTrue(coverage.missing().contains("questões<5"));
+        assertTrue(coverage.missing().contains("questoes<5"));
         assertTrue(coverage.missing().contains("flashcards<3"));
-        assertTrue(coverage.missing().contains("exercícios<1"));
+        assertTrue(coverage.missing().contains("exercicios<1"));
+    }
+
+    @Test
+    void nodeCoverage_flagsMissingDocsUrl() {
+        Topic topic = new Topic();
+        topic.setId(1L);
+        topic.setName("HTTP");
+        Summary summary = new Summary();
+        summary.setId(2L);
+        summary.setTitle("HTTP");
+        summary.setContent(ccsContent());
+        summary.setTopic(topic);
+
+        when(questionService.findAll(1L, null)).thenReturn(Collections.nCopies(5, new Question()));
+        when(flashcardService.findAll(1L)).thenReturn(Collections.nCopies(3, new Flashcard()));
+        when(exerciseService.findAll(1L, null)).thenReturn(Collections.nCopies(1, new org.example.entity.Exercise()));
+
+        RoadmapNode node = nodeWith(topic, summary);
+        node.setDocsUrl(null);
+        NodeCoverage coverage = nodeService.coverageOf(node);
+        assertFalse(coverage.complete());
+        assertFalse(coverage.hasDocsUrl());
+        assertTrue(coverage.missing().contains("docsUrl"));
+    }
+
+    private RoadmapNode nodeWithSlug(Topic topic, Summary summary, long id, String slug) {
+        RoadmapNode node = nodeWith(topic, summary);
+        node.setId(id);
+        node.getRoadmap().setSlug(slug);
+        return node;
+    }
+
+    private void mockCompleteCounts(long topicId) {
+        when(questionService.findAll(topicId, null)).thenReturn(Collections.nCopies(5, new Question()));
+        when(flashcardService.findAll(topicId)).thenReturn(Collections.nCopies(3, new Flashcard()));
+        when(exerciseService.findAll(topicId, null)).thenReturn(Collections.nCopies(1, new org.example.entity.Exercise()));
+    }
+
+    @Test
+    void nodeCoverageByRoadmap_filtersBySlugIgnoringCase() {
+        Topic topic = new Topic();
+        topic.setId(1L);
+        topic.setName("HTTP");
+        Summary summary = new Summary();
+        summary.setId(2L);
+        summary.setTitle("HTTP");
+        summary.setContent(ccsContent());
+        summary.setTopic(topic);
+        mockCompleteCounts(1L);
+
+        RoadmapNode backend = nodeWithSlug(topic, summary, 11L, "backend");
+        RoadmapNode frontend = nodeWithSlug(topic, summary, 12L, "frontend");
+        when(nodeRepository.findAll()).thenReturn(List.of(backend, frontend));
+
+        assertEquals(1, nodeService.nodeCoverageByRoadmap("frontend").size());
+        assertEquals("frontend", nodeService.nodeCoverageByRoadmap("frontend").get(0).roadmapSlug());
+        assertEquals(1, nodeService.nodeCoverageByRoadmap("BACKEND").size());
+        assertEquals(2, nodeService.nodeCoverageByRoadmap(null).size());
+        assertTrue(nodeService.nodeCoverageByRoadmap("inexistente").isEmpty());
+    }
+
+    @Test
+    void nodeCoverageReport_groupsByRoadmapWithMissingCounts() {
+        Topic topic = new Topic();
+        topic.setId(1L);
+        topic.setName("HTTP");
+        Summary summary = new Summary();
+        summary.setId(2L);
+        summary.setTitle("HTTP");
+        summary.setContent(ccsContent());
+        summary.setTopic(topic);
+        mockCompleteCounts(1L);
+
+        RoadmapNode backend = nodeWithSlug(topic, summary, 11L, "backend");
+        RoadmapNode frontend = nodeWithSlug(topic, summary, 12L, "frontend");
+        frontend.setDocsUrl(null);
+        when(nodeRepository.findAll()).thenReturn(List.of(backend, frontend));
+
+        List<java.util.Map<String, Object>> report = nodeService.nodeCoverageReport();
+        assertEquals(2, report.size());
+
+        java.util.Map<String, Object> backendRow = report.stream()
+                .filter(r -> "backend".equals(r.get("roadmapSlug"))).findFirst().orElseThrow();
+        assertEquals(1, backendRow.get("nodesTotal"));
+        assertEquals(1L, backendRow.get("nodesComplete"));
+        assertEquals(0L, backendRow.get("missingDocsUrl"));
+
+        java.util.Map<String, Object> frontendRow = report.stream()
+                .filter(r -> "frontend".equals(r.get("roadmapSlug"))).findFirst().orElseThrow();
+        assertEquals(1, frontendRow.get("nodesTotal"));
+        assertEquals(0L, frontendRow.get("nodesComplete"));
+        assertEquals(1L, frontendRow.get("missingDocsUrl"));
+        assertEquals(5, frontendRow.get("minQuestions"));
     }
 }

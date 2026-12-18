@@ -70,6 +70,12 @@ public class RoadmapController {
         return roadmapCurationService.curateMissingSummaries(slug);
     }
 
+    /** Curadoria de todas as trilhas (K2). */
+    @PostMapping("/curate-all")
+    public Map<String, Object> curateAll() {
+        return roadmapCurationService.curateAll();
+    }
+
     @PostMapping("/{slug}/nodes")
     public RoadmapGraph.Node create(@PathVariable("slug") String slug,
                                     @RequestBody(required = false) Map<String, Object> body) {

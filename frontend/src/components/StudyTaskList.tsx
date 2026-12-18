@@ -14,8 +14,32 @@ export interface StudyTask {
   orderIndex: number;
 }
 
+export interface StudyPlanCriteria {
+  minQuizScore: number;
+  quizAttempts: number;
+  quizCorrect: number;
+  quizAccuracyPercent: number;
+  quizMet: boolean;
+  quizRequired: number;
+  exercisesDoneToday: number;
+}
+
+export interface StudyPlanPack {
+  nodeId: number | null;
+  topicId: number | null;
+  summaryId: number | null;
+  summaryComplete: boolean;
+  docsUrl: string | null;
+  questions: number;
+  flashcards: number;
+  flashcardsDue: number;
+  exercises: number;
+}
+
 export interface StudyPlanPayload {
   roadmapSlug: string;
+  criteria?: StudyPlanCriteria;
+  pack?: StudyPlanPack;
   goal: {
     roadmapSlug?: string;
     dailyMinutes?: number;
@@ -52,7 +76,7 @@ const STATUS_LABEL: Record<string, string> = {
   DONE: 'concluida',
 };
 
-const STATUS_TONE: Record<string, 'default' | 'info' | 'success'> = {
+const STATUS_TONE: Record<string, 'default' | 'info' | 'success' | 'warning'> = {
   PENDING: 'default',
   IN_PROGRESS: 'info',
   DONE: 'success',
@@ -61,12 +85,14 @@ const STATUS_TONE: Record<string, 'default' | 'info' | 'success'> = {
 interface Props {
   plan: StudyPlanPayload;
   loading?: boolean;
+  roadmaps?: { slug: string; title: string }[];
+  onSelectRoadmap?: (slug: string) => void;
   onTaskAction: (task: StudyTask) => void;
   onAdjust: (task: StudyTask, delta: number) => void;
   onRefresh: () => void;
 }
 
-export default function StudyTaskList({ plan, loading, onTaskAction, onAdjust, onRefresh }: Props) {
+export default function StudyTaskList({ plan, loading, roadmaps, onSelectRoadmap, onTaskAction, onAdjust, onRefresh }: Props) {
   const percent = plan.planProgress?.percent ?? plan.plan?.percent ?? 0;
   const done = plan.planProgress?.done ?? 0;
   const total = plan.planProgress?.target ?? plan.tasks.length;
@@ -82,6 +108,23 @@ export default function StudyTaskList({ plan, loading, onTaskAction, onAdjust, o
           </Button>
         </div>
       </div>
+
+      {roadmaps && roadmaps.length > 0 && onSelectRoadmap && (
+        <div className="form-row" style={{ marginTop: 0 }}>
+          <label className="field">
+            <span className="field__label">Roadmap do dia</span>
+            <select
+              className="select"
+              value={plan.roadmapSlug}
+              onChange={(e) => onSelectRoadmap(e.target.value)}
+            >
+              {roadmaps.map((r) => (
+                <option key={r.slug} value={r.slug}>{r.title || r.slug}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
 
       <div className="roadmap-overview">
         <span className="status">
@@ -114,6 +157,37 @@ export default function StudyTaskList({ plan, loading, onTaskAction, onAdjust, o
           Foco hoje <strong>{plan.stats?.focusMinutesToday ?? 0} min</strong>
         </span>
       </div>
+
+      {plan.criteria && (
+        <div className="chip-row">
+          <span className="chip">
+            Acerto do dia <strong>{plan.criteria.quizCorrect}/{plan.criteria.quizAttempts}</strong>{' '}
+            ({plan.criteria.quizAccuracyPercent}%)
+          </span>
+          <Badge tone={plan.criteria.quizMet ? 'success' : 'warning'}>
+            meta {plan.criteria.minQuizScore}%
+          </Badge>
+          <span className="chip">
+            Exercicios hoje <strong>{plan.criteria.exercisesDoneToday}</strong>
+          </span>
+        </div>
+      )}
+
+      {plan.pack && (
+        <div className="chip-row">
+          <span className="chip">Pacote do no: <strong>{plan.pack.questions}</strong> questoes</span>
+          <span className="chip"><strong>{plan.pack.flashcards}</strong> flashcards ({plan.pack.flashcardsDue} devidos)</span>
+          <span className="chip"><strong>{plan.pack.exercises}</strong> exercicios</span>
+          <Badge tone={plan.pack.summaryComplete ? 'success' : 'warning'}>
+            {plan.pack.summaryComplete ? 'resumo CCS' : 'resumo incompleto'}
+          </Badge>
+          {plan.pack.docsUrl && (
+            <a className="btn btn--secondary btn--sm" href={plan.pack.docsUrl} target="_blank" rel="noreferrer">
+              Documentacao oficial
+            </a>
+          )}
+        </div>
+      )}
 
       {plan.tasks.length === 0 ? (
         <p className="status">Nenhuma tarefa para hoje. Atualize ou conclua o no atual do roadmap.</p>

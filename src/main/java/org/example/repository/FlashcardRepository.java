@@ -21,4 +21,7 @@ public interface FlashcardRepository extends JpaRepository<Flashcard, Long> {
 
     @Query("select count(f) from Flashcard f where f.lastReviewedAt >= :since and (:topicId is null or f.topic.id = :topicId)")
     long countReviewedSince(@Param("since") java.time.LocalDateTime since, @Param("topicId") Long topicId);
+
+    @Query("select count(f) from Flashcard f where f.topic.id = :topicId")
+    long countByTopicId(@Param("topicId") Long topicId);
 }

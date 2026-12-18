@@ -215,6 +215,97 @@ class StudyPlanServiceTest {
         return t;
     }
 
+    private StudyPlanTask doneTaskWithScore(StudyPlan plan, String type, int target, Long summaryId, int minScore) {
+        StudyPlanTask t = doneTask(plan, type, target, summaryId);
+        t.setMinScore(minScore);
+        return t;
+    }
+
+    private StudyPlan planForQuizGate(long id) {
+        StudyPlan plan = new StudyPlan();
+        plan.setId(id);
+        plan.setPlanDate(LocalDate.now());
+        plan.setRoadmapSlug("backend");
+        plan.setNodeId(5L);
+        plan.setStatus("ACTIVE");
+        when(planRepository.findById(id)).thenReturn(Optional.of(plan));
+        when(roadmapService.progress("backend")).thenReturn(progress());
+        savedTasks.clear();
+        savedTasks.add(doneTask(plan, StudyPlanTask.TYPE_READ_CONTENT, 2, 100L));
+        savedTasks.add(doneTaskWithScore(plan, StudyPlanTask.TYPE_ANSWER_QUESTIONS, 5, null, 70));
+        savedTasks.add(doneTask(plan, StudyPlanTask.TYPE_DO_EXERCISE, 1, null));
+        savedTasks.add(doneTask(plan, StudyPlanTask.TYPE_REVIEW_FLASHCARDS, 3, null));
+        savedTasks.add(doneTask(plan, StudyPlanTask.TYPE_COMPLETE_NODE, 1, null));
+        return plan;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> criteriaOf(Map<String, Object> payload) {
+        return (Map<String, Object>) payload.get("criteria");
+    }
+
+    @Test
+    void today_exposesQuizMinScoreCriteriaAndNodePack() {
+        when(planRepository.findFirstByPlanDateAndRoadmapSlugOrderByIdDesc(LocalDate.now(), "backend")).thenReturn(Optional.empty());
+        when(roadmapService.nextRecommended("backend")).thenReturn(nextNode());
+        when(roadmapService.progress("backend")).thenReturn(progress());
+        when(attemptRepository.countSinceAndTopic(any(), anyLong())).thenReturn(10L);
+        when(attemptRepository.countCorrectSinceAndTopic(any(), anyLong())).thenReturn(7L);
+
+        Map<String, Object> result = service.today("backend");
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> tasks = (List<Map<String, Object>>) result.get("tasks");
+        Map<String, Object> questions = tasks.stream()
+                .filter(t -> "ANSWER_QUESTIONS".equals(t.get("type"))).findFirst().orElseThrow();
+        assertEquals(70, questions.get("minScore"));
+
+        Map<String, Object> criteria = criteriaOf(result);
+        assertEquals(70, criteria.get("minQuizScore"));
+        assertEquals(10L, criteria.get("quizAttempts"));
+        assertEquals(7L, criteria.get("quizCorrect"));
+        assertEquals(70, criteria.get("quizAccuracyPercent"));
+        assertEquals(true, criteria.get("quizMet"));
+        assertEquals(5, criteria.get("quizRequired"));
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> pack = (Map<String, Object>) result.get("pack");
+        assertEquals(5, pack.get("questions"));
+        assertEquals(1, pack.get("exercises"));
+        assertEquals(3, pack.get("flashcardsDue"));
+        assertTrue(pack.containsKey("flashcards"));
+    }
+
+    @Test
+    void refresh_blocksNodeCompletionWhenQuizAccuracyBelowThreshold() {
+        StudyPlan plan = planForQuizGate(4L);
+        when(attemptRepository.countSinceAndTopic(any(), anyLong())).thenReturn(10L);
+        when(attemptRepository.countCorrectSinceAndTopic(any(), anyLong())).thenReturn(6L);
+
+        Map<String, Object> result = service.refresh(4L);
+
+        assertEquals("IN_PROGRESS", node.getStatus());
+        assertEquals("ACTIVE", plan.getStatus());
+        Map<String, Object> criteria = criteriaOf(result);
+        assertEquals(60, criteria.get("quizAccuracyPercent"));
+        assertEquals(false, criteria.get("quizMet"));
+    }
+
+    @Test
+    void refresh_allowsNodeCompletionWhenQuizAccuracyMeetsThreshold() {
+        StudyPlan plan = planForQuizGate(6L);
+        when(attemptRepository.countSinceAndTopic(any(), anyLong())).thenReturn(10L);
+        when(attemptRepository.countCorrectSinceAndTopic(any(), anyLong())).thenReturn(8L);
+
+        Map<String, Object> result = service.refresh(6L);
+
+        assertEquals("DONE", node.getStatus());
+        assertEquals("DONE", plan.getStatus());
+        Map<String, Object> criteria = criteriaOf(result);
+        assertEquals(80, criteria.get("quizAccuracyPercent"));
+        assertEquals(true, criteria.get("quizMet"));
+    }
+
     @Test
     void adjustTaskProgress_clampsWithinTarget() {
         StudyPlan plan = new StudyPlan();

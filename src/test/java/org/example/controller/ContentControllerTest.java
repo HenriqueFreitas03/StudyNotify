@@ -48,10 +48,35 @@ class ContentControllerTest {
 
     @Test
     void fillCoverage_shouldReturnOk() throws Exception {
-        when(service.fillNodeCoverage()).thenReturn(java.util.Map.of("status", "ok", "nodesTotal", 0));
+        when(service.fillNodeCoverage(org.mockito.ArgumentMatchers.nullable(String.class)))
+                .thenReturn(java.util.Map.of("status", "ok", "nodesTotal", 0, "slug", "all"));
         mockMvc.perform(post("/api/content/coverage/fill"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("ok"));
+                .andExpect(jsonPath("$.status").value("ok"))
+                .andExpect(jsonPath("$.slug").value("all"));
+    }
+
+    @Test
+    void fillCoverage_withSlug_shouldPassSlug() throws Exception {
+        when(service.fillNodeCoverage("backend"))
+                .thenReturn(java.util.Map.of("status", "ok", "slug", "backend"));
+        mockMvc.perform(post("/api/content/coverage/fill").param("slug", "backend"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.slug").value("backend"));
+    }
+
+    @Test
+    void nodeCoverageReport_shouldReturnOk() throws Exception {
+        when(service.nodeCoverageReport()).thenReturn(List.of());
+        mockMvc.perform(get("/api/content/coverage/nodes/report"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void nodeCoverage_withSlug_shouldUseFilteredService() throws Exception {
+        when(service.nodeCoverageByRoadmap("backend")).thenReturn(List.of());
+        mockMvc.perform(get("/api/content/coverage/nodes").param("slug", "backend"))
+                .andExpect(status().isOk());
     }
 
     @Test

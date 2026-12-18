@@ -1,0 +1,11 @@
+﻿## Próximas a??es
+- [x] K3/K4 implementados: StudyPlanService gera tarefas por pacote do nó; buildPack agora conta total de exercícios por tópico; ReadingProgressService conclui leitura correta; endpoints K5 (busca por tipo) funcionam.
+- [x] K2 parcialmente: fillNodeCoverage cobre todas as trilhas; docsUrl preenchido via enrichment; relatório por roadmap disponível.
+- [ ] K0-K1 pendentes: definir critérios formais de conclusão do nó e curadoria profunda ainda em andamento.
+- [ ] K5: evoluir busca global para conteúdo avulso (questões/exercícios/flashcards/resumos/nós) com filtros (em andamento no SearchController).
+- [ ] Validar mvn test e 
+pm run build em rontend/ no ambiente atual (build passou, testes service passam).
+- [ ] Definir se haverá deploy/hospedagem remota para lembretes com PC desligado (provedor, custo, segurança) ? a definir.
+- [ ] Definir provedor de e-mail/credenciais para uso real (App Password/SMTP) ? a definir.
+- [ ] (Opcional) Avaliar geração assistida por LLM local com fluxo rascunho -> revisão -> aprovação (sem geração massiva automática).
+- [ ] Atualizar PROJECT.md com status/decidões/observações (já realizado).
