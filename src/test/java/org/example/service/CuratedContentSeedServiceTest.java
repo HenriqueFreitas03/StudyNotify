@@ -125,6 +125,28 @@ class CuratedContentSeedServiceTest {
     }
 
     @Test
+    void seedTopic_resolvesRoadmapNodeTitlesToCuratedCatalog() {
+        when(questionService.findAll(anyLong(), isNull())).thenReturn(List.of());
+        when(flashcardService.findAll(anyLong())).thenReturn(List.of());
+        when(exerciseService.findAll(anyLong(), isNull())).thenReturn(List.of());
+        stubWriter();
+
+        Topic node = new Topic();
+        node.setId(3L);
+        node.setName("HTTP, DNS e redes");
+
+        int created = service.seedTopic(node);
+
+        assertEquals(23, created);
+        verify(writer, org.mockito.Mockito.times(10))
+                .createFlashcard(anyString(), anyString(), anyString(), anyList(), eq(3L));
+        verify(writer, org.mockito.Mockito.times(10)).createQuestion(anyString(), anyList(), anyInt(),
+                anyString(), anyString(), anyString(), anyList(), eq("MULTIPLE_CHOICE"), isNull(), eq(3L));
+        verify(writer, org.mockito.Mockito.times(3)).createExercise(anyString(), anyString(), anyString(),
+                anyString(), anyString(), anyString(), anyList(), eq(3L));
+    }
+
+    @Test
     void seedTopic_buildsOptionsWithDistinctAnswers() {
         when(questionService.findAll(anyLong(), isNull())).thenReturn(List.of());
         when(flashcardService.findAll(anyLong())).thenReturn(List.of());

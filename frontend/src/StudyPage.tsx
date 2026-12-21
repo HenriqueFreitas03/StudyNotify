@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import Badge from './components/Badge';
 import Button from './components/Button';
@@ -38,6 +38,37 @@ interface AnswerResult {
   chosen: number;
   correctAnswer: number;
   explanation: string;
+}
+interface SearchHit {
+  id: number;
+  title?: string;
+  name?: string;
+  text?: string;
+  front?: string;
+  back?: string;
+  description?: string;
+  topicId?: number | null;
+  topicName?: string | null;
+  difficulty?: string | null;
+  sourceUrl?: string | null;
+  docsUrl?: string | null;
+  summaryId?: number | null;
+  roadmapSlug?: string | null;
+}
+interface SearchResults {
+  topics: SearchHit[];
+  summaries: SearchHit[];
+  nodes: SearchHit[];
+  questions: SearchHit[];
+  flashcards: SearchHit[];
+  exercises: SearchHit[];
+  hasMore?: boolean;
+}
+interface QuizLoadOptions {
+  topicId?: number | null;
+  difficulty?: string;
+  onlyWrong?: boolean;
+  targetId?: number | null;
 }
 interface TopicMetrics {
   topicId: number | null;
@@ -196,10 +227,15 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
   const [searchType, setSearchType] = useState('');
   const [searchTopicId, setSearchTopicId] = useState<number | null>(null);
   const [searchDifficulty, setSearchDifficulty] = useState('');
+  const [searchRoadmapSlug, setSearchRoadmapSlug] = useState('');
   const [searching, setSearching] = useState(false);
-  const [searchRes, setSearchRes] = useState<{
-    topics:any[]; summaries:any[]; nodes:any[]; questions:any[]; flashcards:any[]; exercises:any[]
-  }|null>(null);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchHint, setSearchHint] = useState<string | null>(null);
+  const [highlightId, setHighlightId] = useState<number | null>(null);
+  const searchSeq = useRef(0);
+  // Quando a busca ja carrega o quiz com filtros explicitos, o efeito dos filtros nao deve repetir a carga.
+  const skipNextFilterLoad = useRef(false);
+  const [searchRes, setSearchRes] = useState<SearchResults|null>(null);
 
   // J - plano do dia / progresso
   const [planToday, setPlanToday] = useState<StudyPlanPayload | null>(null);
@@ -219,21 +255,26 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
       /* ignore */
     }
   }
-  async function loadQuiz() {
+  async function loadQuiz(options?: QuizLoadOptions) {
     setLoading(true);
     try {
+      const topicId = options?.topicId !== undefined ? options.topicId : filterTopicId;
+      const difficulty = options?.difficulty !== undefined ? options.difficulty : filterDifficulty;
+      const wrongOnly = options?.onlyWrong !== undefined ? options.onlyWrong : onlyWrong;
+      const targetId = options?.targetId !== undefined ? options.targetId : null;
       const params = new URLSearchParams();
-      if (filterTopicId !== null) params.set('topicId', String(filterTopicId));
-      if (onlyWrong) params.set('onlyWrong', 'true');
+      if (topicId !== null) params.set('topicId', String(topicId));
+      if (wrongOnly) params.set('onlyWrong', 'true');
       const qs = params.toString();
       const data = await api<Question[]>(`/api/questions/quiz${qs ? '?' + qs : ''}`);
-      const filtered = filterDifficulty
+      const filtered = difficulty
         ? data.filter(
-            (q) => (q.difficulty || 'MEDIUM').toUpperCase() === filterDifficulty.toUpperCase()
+            (q) => (q.difficulty || 'MEDIUM').toUpperCase() === difficulty.toUpperCase()
           )
         : data;
       setQuiz(filtered);
-      setCurrentIndex(0);
+      const targetIdx = targetId === null ? -1 : filtered.findIndex((q) => q.id === targetId);
+      setCurrentIndex(targetIdx >= 0 ? targetIdx : 0);
       setSelected(null);
       setChecked(false);
       setResult(null);
@@ -379,9 +420,36 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
+    if (skipNextFilterLoad.current) {
+      skipNextFilterLoad.current = false;
+      return;
+    }
     loadQuiz();
     /* eslint-disable-next-line */
   }, [filterTopicId, onlyWrong, filterDifficulty]);
+
+  // Destaca e rola até o item aberto a partir da busca/plano do dia.
+  // Tenta por alguns frames porque a lista pode chegar depois do request.
+  useEffect(() => {
+    if (highlightId === null) return;
+    let attempts = 0;
+    let frame = 0;
+    const tryHighlight = () => {
+      const el = document.querySelector(`[data-study-id="${highlightId}"]`);
+      if (el) {
+        el.classList.add('is-highlighted');
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        return;
+      }
+      if (attempts++ < 20) frame = window.requestAnimationFrame(tryHighlight);
+    };
+    tryHighlight();
+    const timer = window.setTimeout(() => setHighlightId(null), 4000);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [highlightId, tab]);
 
   // pomodoro timer
   useEffect(() => {
@@ -677,23 +745,56 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
   const ss = String(secondsLeft % 60).padStart(2, '0');
   async function runSearch() {
     const q = searchQ.trim();
-    if (q.length < 2) { setSearchRes(null); return; }
+    if (q.length < 2) {
+      setSearchRes(null);
+      setSearchError(null);
+      setSearchHint('Digite ao menos 2 caracteres para buscar.');
+      return;
+    }
+    const seq = ++searchSeq.current;
     setSearching(true);
+    setSearchError(null);
+    setSearchHint(null);
     try {
       const params = new URLSearchParams({ q });
       if (searchType) params.set('type', searchType);
       if (searchTopicId !== null) params.set('topicId', String(searchTopicId));
       if (searchDifficulty) params.set('difficulty', searchDifficulty);
-      const r = await api<any>(`/api/search?${params.toString()}`);
+      if (searchRoadmapSlug) params.set('roadmapSlug', searchRoadmapSlug);
+      const r = await api<SearchResults>(`/api/search?${params.toString()}`);
+      if (seq !== searchSeq.current) return;
       setSearchRes({
         topics: r.topics || [], summaries: r.summaries || [], nodes: r.nodes || [],
         questions: r.questions || [], flashcards: r.flashcards || [], exercises: r.exercises || [],
+        hasMore: r.hasMore === true,
       });
     } catch {
-      setSearchRes({ topics: [], summaries: [], nodes: [], questions: [], flashcards: [], exercises: [] });
+      if (seq !== searchSeq.current) return;
+      setSearchRes(null);
+      setSearchError('Não foi possível concluir a busca. Tente novamente.');
     } finally {
-      setSearching(false);
+      if (seq === searchSeq.current) setSearching(false);
     }
+  }
+
+  function openQuestionFromSearch(hit: SearchHit) {
+    const topicId = hit.topicId ?? null;
+    const difficulty = hit.difficulty || '';
+    // Se os filtros mudarem, o efeito dispararia e redefiniria o indice para 0.
+    if (topicId !== filterTopicId || difficulty !== filterDifficulty || onlyWrong) {
+      skipNextFilterLoad.current = true;
+    }
+    setFilterTopicId(topicId);
+    setFilterDifficulty(difficulty);
+    setOnlyWrong(false);
+    setHighlightId(hit.id);
+    setTab('questions');
+    void loadQuiz({ topicId, difficulty, onlyWrong: false, targetId: hit.id });
+  }
+
+  function openFromSearch(tabName: StudyTab, hit: SearchHit) {
+    setHighlightId(hit.id);
+    setTab(tabName);
   }
 
   function exportProgress() {
@@ -750,7 +851,7 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
     switch (task.type) {
       case 'READ_CONTENT':
         if (task.summaryId) {
-          await openSummaryReader(task.summaryId, planToday?.nextNode?.title || 'Resumo');
+          await openSummaryReader(task.summaryId, planToday?.nextNode?.title || 'Resumo', planToday?.pack?.docsUrl || undefined);
         } else {
           setTab('summaries');
         }
@@ -761,13 +862,15 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
         setTab('questions');
         break;
       case 'DO_EXERCISE':
+        if (task.exerciseId) setHighlightId(task.exerciseId);
         setTab('exercises');
         break;
       case 'REVIEW_FLASHCARDS':
         setTab('flashcards');
         try {
-          const due = await api<Flashcard[]>('/api/flashcards/due');
-          setFlashcards(due);
+          const params = task.topicId ? `?topicId=${task.topicId}` : '';
+          const due = await api<Flashcard[]>(`/api/flashcards/due${params}`);
+          setFlashcards(due.length > 0 ? due : await api<Flashcard[]>(task.topicId ? `/api/flashcards?topicId=${task.topicId}` : '/api/flashcards'));
         } catch {
           /* ignore */
         }
@@ -845,23 +948,24 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
           </div>
         </div>
         <div className="form-row" style={{ marginTop: 0 }}>
-          <input className="input" value={searchQ} onChange={(e) => setSearchQ(e.target.value)}
-            placeholder="Buscar conteudo: topicos, resumos, questoes, flashcards, exercicios ou nos..."
+          <input className="input" aria-label="Buscar conteúdo" value={searchQ}
+            onChange={(e) => { setSearchQ(e.target.value); setSearchHint(null); }}
+            placeholder="Buscar conteúdo: tópicos, resumos, questões, flashcards, exercícios ou nós..."
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } }} />
           <label className="field">
             <span className="field__label">Tipo</span>
             <select className="select" value={searchType} onChange={(e) => setSearchType(e.target.value)}>
               <option value="">Todos</option>
-              <option value="topic">Topico</option>
+              <option value="topic">Tópico</option>
               <option value="summary">Resumo</option>
-              <option value="question">Questao</option>
+              <option value="question">Questão</option>
               <option value="flashcard">Flashcard</option>
-              <option value="exercise">Exercicio</option>
-              <option value="node">No do roadmap</option>
+              <option value="exercise">Exercício</option>
+              <option value="node">Nó do roadmap</option>
             </select>
           </label>
           <label className="field">
-            <span className="field__label">Topico</span>
+            <span className="field__label">Tópico</span>
             <select className="select" value={searchTopicId === null ? '' : String(searchTopicId)}
               onChange={(e) => setSearchTopicId(e.target.value === '' ? null : Number(e.target.value))}>
               <option value="">Todos</option>
@@ -872,67 +976,132 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
             <span className="field__label">Dificuldade</span>
             <select className="select" value={searchDifficulty} onChange={(e) => setSearchDifficulty(e.target.value)}>
               <option value="">Todas</option>
-              <option value="EASY">Facil</option>
-              <option value="MEDIUM">Medio</option>
-              <option value="HARD">Dificil</option>
+              <option value="EASY">Fácil</option>
+              <option value="MEDIUM">Médio</option>
+              <option value="HARD">Difícil</option>
+            </select>
+          </label>
+          <label className="field">
+            <span className="field__label">Roadmap</span>
+            <select className="select" value={searchRoadmapSlug} onChange={(e) => setSearchRoadmapSlug(e.target.value)}>
+              <option value="">Todos</option>
+              {planRoadmaps.map((r) => <option key={r.slug} value={r.slug}>{r.title}</option>)}
             </select>
           </label>
           <Button onClick={runSearch} disabled={searching}>{searching ? 'Buscando...' : 'Buscar'}</Button>
         </div>
+        {searchHint && <p className="status" style={{ marginTop: '0.5rem' }}>{searchHint}</p>}
+        {searchError && <p className="status" style={{ marginTop: '0.5rem', color: 'var(--danger, #b42318)' }}>{searchError}</p>}
         {searchRes && (
-          <div className="list" style={{ marginTop: '0.75rem' }}>
-            {searchRes.topics.map((t:any) => (
-              <div key={`t-${t.id}`} className="list__item">
-                <Badge>Topico</Badge>
-                <span className="checklist__label">{t.name}</span>
-                <span className="status small">{t.description || ''}</span>
+          <div className="list" aria-live="polite" style={{ marginTop: '0.75rem' }}>
+            {searchRes.topics.length > 0 && (
+              <div className="search-group">
+                <span className="status small">Tópicos ({searchRes.topics.length})</span>
+                {searchRes.topics.map((t) => (
+                  <div key={`t-${t.id}`} className="list__item">
+                    <Badge>Tópico</Badge>
+                    <span className="checklist__label">{t.name}</span>
+                    <span className="status small">{t.description || ''}</span>
+                    <Button variant="secondary" size="sm" aria-label={`Filtrar por tópico: ${t.name}`}
+                      onClick={() => { setFilterTopicId(t.id); setSearchTopicId(t.id); setTab('questions'); }}>
+                      Praticar
+                    </Button>
+                  </div>
+                ))}
               </div>
-            ))}
-            {searchRes.summaries.map((s:any) => (
-              <div key={`s-${s.id}`} className="list__item">
-                <Badge tone="info">Resumo</Badge>
-                <button type="button" className="list__btn" onClick={() => { openSummaryReader(s.id, s.title); }}>{s.title}</button>
-                <span className="status small">{s.topicName || ''}</span>
+            )}
+            {searchRes.summaries.length > 0 && (
+              <div className="search-group">
+                <span className="status small">Resumos ({searchRes.summaries.length})</span>
+                {searchRes.summaries.map((s) => (
+                  <div key={`s-${s.id}`} className="list__item">
+                    <Badge tone="info">Resumo</Badge>
+                    <button type="button" className="list__btn" aria-label={`Abrir resumo: ${s.title}`}
+                      onClick={() => openSummaryReader(s.id, s.title || '', s.sourceUrl || undefined)}>
+                      {s.title}
+                    </button>
+                    <span className="status small">{s.topicName || ''}</span>
+                  </div>
+                ))}
               </div>
-            ))}
-            {searchRes.nodes.map((n:any) => (
-              <div key={`n-${n.id}`} className="list__item">
-                <Badge tone="warning">Roadmap</Badge>
-                <span className="checklist__label">{n.title}</span>
-                <span className="status small">{n.roadmapSlug || ''}</span>
-                {n.summaryId && <Button variant="secondary" size="sm" onClick={() => openSummaryReader(n.summaryId, n.title, n.docsUrl)}>Abrir</Button>}
+            )}
+            {searchRes.nodes.length > 0 && (
+              <div className="search-group">
+                <span className="status small">Roadmap ({searchRes.nodes.length})</span>
+                {searchRes.nodes.map((n) => (
+                  <div key={`n-${n.id}`} className="list__item">
+                    <Badge tone="warning">Roadmap</Badge>
+                    <span className="checklist__label">{n.title}</span>
+                    <span className="status small">{n.roadmapSlug || ''}</span>
+                    {n.summaryId ? (
+                      <Button variant="secondary" size="sm" aria-label={`Abrir nó: ${n.title}`}
+                        onClick={() => openSummaryReader(n.summaryId!, n.title || '', n.docsUrl || undefined)}>
+                        Abrir
+                      </Button>
+                    ) : n.docsUrl ? (
+                      <a className="button button--secondary button--sm" href={n.docsUrl}
+                        target="_blank" rel="noopener noreferrer" aria-label={`Documentação oficial: ${n.title}`}>
+                        Documentação oficial
+                      </a>
+                    ) : (
+                      <span className="status small" title="Sem resumo e sem documentação vinculada">Sem conteúdo vinculado</span>
+                    )}
+                  </div>
+                ))}
               </div>
-            ))}
-            {searchRes.questions.map((q:any) => (
-              <div key={`q-${q.id}`} className="list__item">
-                <Badge tone="info">Questao</Badge>
-                <span className="checklist__label">{q.text}</span>
-                <span className="status small">{q.topicName || ''} {q.difficulty || ''}</span>
-                <Button variant="secondary" size="sm" onClick={() => {
-                  setFilterTopicId(q.topicId ?? null);
-                  setTab('questions');
-                }}>Praticar</Button>
+            )}
+            {searchRes.questions.length > 0 && (
+              <div className="search-group">
+                <span className="status small">Questões ({searchRes.questions.length})</span>
+                {searchRes.questions.map((q) => (
+                  <div key={`q-${q.id}`} className="list__item">
+                    <Badge tone="info">Questão</Badge>
+                    <span className="checklist__label">{q.text}</span>
+                    <span className="status small">{q.topicName || ''} {q.difficulty || ''}</span>
+                    <Button variant="secondary" size="sm" aria-label={`Praticar questão: ${q.text}`}
+                      onClick={() => openQuestionFromSearch(q)}>Praticar</Button>
+                  </div>
+                ))}
               </div>
-            ))}
-            {searchRes.flashcards.map((f:any) => (
-              <div key={`f-${f.id}`} className="list__item">
-                <Badge>Flashcard</Badge>
-                <span className="checklist__label">{f.front}</span>
-                <span className="status small">{f.topicName || ''}</span>
-                <Button variant="secondary" size="sm" onClick={() => { setTab('flashcards'); }}>Revisar</Button>
+            )}
+            {searchRes.flashcards.length > 0 && (
+              <div className="search-group">
+                <span className="status small">Flashcards ({searchRes.flashcards.length})</span>
+                {searchRes.flashcards.map((f) => (
+                  <div key={`f-${f.id}`} className="list__item">
+                    <Badge>Flashcard</Badge>
+                    <span className="checklist__label">{f.front}</span>
+                    <span className="status small">{f.topicName || ''}</span>
+                    <Button variant="secondary" size="sm" aria-label={`Revisar flashcard: ${f.front}`}
+                      onClick={() => { setFilterTopicId(f.topicId ?? null); openFromSearch('flashcards', f); }}>
+                      Revisar
+                    </Button>
+                  </div>
+                ))}
               </div>
-            ))}
-            {searchRes.exercises.map((e:any) => (
-              <div key={`e-${e.id}`} className="list__item">
-                <Badge tone="warning">Exercicio</Badge>
-                <span className="checklist__label">{e.title}</span>
-                <span className="status small">{e.topicName || ''} {e.difficulty || ''}</span>
-                <Button variant="secondary" size="sm" onClick={() => { setTab('exercises'); }}>Abrir</Button>
+            )}
+            {searchRes.exercises.length > 0 && (
+              <div className="search-group">
+                <span className="status small">Exercícios ({searchRes.exercises.length})</span>
+                {searchRes.exercises.map((e) => (
+                  <div key={`e-${e.id}`} className="list__item">
+                    <Badge tone="warning">Exercício</Badge>
+                    <span className="checklist__label">{e.title}</span>
+                    <span className="status small">{e.topicName || ''} {e.difficulty || ''}</span>
+                    <Button variant="secondary" size="sm" aria-label={`Abrir exercício: ${e.title}`}
+                      onClick={() => { setFilterTopicId(e.topicId ?? null); openFromSearch('exercises', e); }}>
+                      Abrir
+                    </Button>
+                  </div>
+                ))}
               </div>
-            ))}
+            )}
             {searchRes.topics.length===0 && searchRes.summaries.length===0 && searchRes.nodes.length===0
               && searchRes.questions.length===0 && searchRes.flashcards.length===0 && searchRes.exercises.length===0 && (
-              <p className="status">Nenhum resultado.</p>
+              <EmptyState title="Nenhum resultado" description="Ajuste os filtros ou tente outro termo." />
+            )}
+            {searchRes.hasMore && (
+              <p className="status small">Mostrando até {searchRes.topics.length + searchRes.summaries.length + searchRes.nodes.length + searchRes.questions.length + searchRes.flashcards.length + searchRes.exercises.length} resultados por tipo. Refine a busca para ver mais.</p>
             )}
           </div>
         )}
@@ -1041,7 +1210,7 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
           {loading && <p className="status">Carregando...</p>}
 
           {question ? (
-            <div>
+            <div data-study-id={question.id}>
               <div className="quiz-stem">
                 <Badge tone="info">{question.topic?.name || question.category || 'Geral'}</Badge>
                 <p>{question.text}</p>
@@ -1258,11 +1427,16 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
               {flashcards.map((f) => (
                 <div
                   key={f.id}
+                  data-study-id={f.id}
                   className="flashcard"
                   role="button"
                   tabIndex={0}
-                  onClick={() => setFlipped((p) => ({ ...p, [f.id]: !p[f.id] }))}
+                  onClick={(e) => {
+                    if (e.target !== e.currentTarget) return;
+                    setFlipped((p) => ({ ...p, [f.id]: !p[f.id] }));
+                  }}
                   onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
                       setFlipped((p) => ({ ...p, [f.id]: !p[f.id] }));
@@ -1272,7 +1446,9 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
                   <p className="flashcard__text">{flipped[f.id] ? f.back || '' : f.front}</p>
                   <span className="flashcard__meta">{f.topic?.name || ''}</span>
                   {flipped[f.id] && (
-                    <div className="form-row" style={{ marginTop: '0.5rem' }} onClick={(e) => e.stopPropagation()}>
+                    <div className="form-row" style={{ marginTop: '0.5rem' }}
+                      onClick={(e) => e.stopPropagation()}
+                      onKeyDown={(e) => e.stopPropagation()}>
                       <Button size="sm" variant="secondary" onClick={async () => { try { await api(`/api/flashcards/${f.id}/review`, { method:'POST', body: JSON.stringify({quality:2})}); await loadFlashcards(); } catch {} }}>Errei</Button>
                       <Button size="sm" onClick={async () => { try { await api(`/api/flashcards/${f.id}/review`, { method:'POST', body: JSON.stringify({quality:4})}); await loadFlashcards(); } catch {} }}>Acertei</Button>
                     </div>
@@ -1330,7 +1506,7 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
               {exercises.map((e) => {
                 const completed = completedExercises.has(e.id);
                 return (
-                  <li key={e.id} className="checklist__item">
+                  <li key={e.id} data-study-id={e.id} className="checklist__item">
                     <span className={`checklist__label ${completed ? 'is-done' : ''}`}>{e.title}</span>
                     <Badge tone="info">{e.difficulty || 'MEDIUM'}</Badge>
                     {e.topic?.name && <span className="status small">{e.topic.name}</span>}

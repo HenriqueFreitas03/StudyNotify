@@ -30,14 +30,20 @@ public class StudyRunController {
     @PostMapping
     public StudyRun startRun(@RequestBody(required = false) Map<String, Object> body) {
         Map<String, Object> b = body == null ? Map.of() : body;
-        Long methodId = parseLong(b.get("methodId"));
+        Long methodId = b.containsKey("methodId") ? parseLong(b.get("methodId")) : null;
+        if (b.containsKey("methodId") && methodId == null) {
+            throw new IllegalArgumentException("methodId inválido");
+        }
         if (methodId == null) {
             // use first method if available
             var methods = service.findAllMethods();
             if (methods.isEmpty()) throw new IllegalArgumentException("no study method available");
             methodId = methods.get(0).getId();
         }
-        Long topicId = parseLong(b.get("topicId"));
+        Long topicId = b.containsKey("topicId") ? parseLong(b.get("topicId")) : null;
+        if (b.containsKey("topicId") && topicId == null) {
+            throw new IllegalArgumentException("topicId inválido");
+        }
         return service.startRun(methodId, topicId);
     }
 

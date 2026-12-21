@@ -117,6 +117,44 @@ A fila é processada a cada 5s pelo scheduler. Status: `PENDING` → `SENT` / `F
 mvn test
 ```
 
+## Deploy / hospedagem
+
+> **Decisões ainda em aberto (`a definir`):** provedor/custo de hospedagem, modelo de entrega
+> (jar único com o frontend servido como estático vs. proxy reverso separado), autenticação de
+> usuários, credenciais SMTP reais e política de exposição/persistência. Nada abaixo escolhe um
+> provedor — são apenas os pontos de configuração já existentes no projeto.
+
+1. Build do frontend (gera `frontend/dist/`, servida pelo Spring em
+   `spring.web.resources.static-locations`):
+   ```bash
+   cd frontend && npm install && npm run build && cd ..
+   ```
+2. Build do backend:
+   ```bash
+   mvn clean package
+   ```
+3. Execução com perfil de produção (PostgreSQL):
+   ```bash
+   SPRING_PROFILES_ACTIVE=prod DB_URL=... DB_USER=... DB_PASSWORD=... \
+     java -jar target/StudyNotify-1.0-SNAPSHOT.jar
+   ```
+   Em produção o console H2 fica desligado e o Actuator expõe apenas `health,info`.
+
+### Configuração por ambiente
+
+- Todas as opções têm valor padrão em `application.properties` / `application-prod.properties`
+  e podem ser sobrescritas por variáveis de ambiente.
+- `.env.example` lista as variáveis disponíveis. Copie para `.env` e preencha; `.env` está no
+  `.gitignore` e **nunca** deve ser versionado. `EnvLoader` carrega o `.env` no startup apenas
+  quando a variável não foi definida pelo ambiente/sistema.
+- `STUDYNOTIFY_API_KEY`: quando preenchida, protege `/api/**` (header `X-API-Key` ou
+  `Authorization: ApiKey <chave>`). `/actuator/health` permanece público para sondas. Vazio
+  desabilita a proteção.
+- `CORS_ALLOWED_ORIGINS`: lista de origens separadas por vírgula. Vazio em produção = somente
+  `same-origin` (a UI servida pelo próprio backend não precisa de CORS).
+- `MAIL_USERNAME` / `MAIL_PASSWORD`: **App Password** do remetente. Credenciais reais ficam fora
+  do repositório; defina-as no ambiente de hospedagem quando a decisão de e-mail for tomada.
+
 ## Observações
 
 - A notificação inicial pode aparecer logo na inicialização (o scheduler roda com delay 0).

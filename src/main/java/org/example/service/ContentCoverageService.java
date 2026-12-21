@@ -239,7 +239,9 @@ public class ContentCoverageService {
     }
     /**
      * Preenche conteudo faltante de todos os nos (idempotente): garante topico e
-     * resumo vinculados, resumo CCS, >=5 questoes, >=1 exercicio e >=3 flashcards.
+     * resumo vinculados, resumo CCS e as metas por no (8 questoes / 5 flashcards /
+     * 2 exercicios), reaproveitando o catalogo curado quando o titulo do no possui
+     * alias conhecido (Etapa K1).
      */
     @Transactional
     public Map<String, Object> fillNodeCoverage() {

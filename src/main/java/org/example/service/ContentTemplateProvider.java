@@ -165,7 +165,7 @@ public class ContentTemplateProvider {
 
     public String sectionText(String topicName, String section) {
         String display = (topicName == null || topicName.isBlank()) ? "o tema" : topicName.trim();
-        Map<String, String> curated = CURATED_BY_KEY.get(normalizeKey(display));
+        Map<String, String> curated = curatedFor(display);
         if (curated != null) {
             String text = curated.get(section);
             if (text != null && !text.isBlank()) {
@@ -177,7 +177,13 @@ public class ContentTemplateProvider {
     }
 
     public boolean hasCuratedContent(String topicName) {
-        return topicName != null && CURATED_BY_KEY.containsKey(normalizeKey(topicName));
+        return curatedFor(topicName) != null;
+    }
+
+    private static Map<String, String> curatedFor(String topicName) {
+        if (topicName == null || topicName.isBlank()) return null;
+        String resolved = CuratedTopicAlias.resolve(topicName);
+        return CURATED_BY_KEY.get(normalizeKey(resolved));
     }
 
     public List<String> sections() {

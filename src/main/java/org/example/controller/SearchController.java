@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.text.Normalizer;
 import java.util.*;
 
 /**
@@ -31,6 +32,8 @@ public class SearchController {
 
     private static final Set<String> VALID_TYPES = Set.of(
             "topic", "summary", "question", "flashcard", "exercise", "node");
+    private static final String DEFAULT_LIMIT = "15";
+    private static final int MAX_LIMIT = 50;
 
     private final TopicRepository topicRepository;
     private final SummaryRepository summaryRepository;
@@ -61,21 +64,24 @@ public class SearchController {
                                       @RequestParam(name = "type", required = false) String type,
                                       @RequestParam(name = "topicId", required = false) Long topicId,
                                       @RequestParam(name = "roadmapSlug", required = false) String roadmapSlug,
-                                      @RequestParam(name = "difficulty", required = false) String difficulty) {
-        String query = q == null ? "" : q.trim().toLowerCase(Locale.ROOT);
+                                      @RequestParam(name = "difficulty", required = false) String difficulty,
+                                      @RequestParam(name = "limit", defaultValue = DEFAULT_LIMIT) int limit) {
+        String query = normalize(q);
         String normalizedType = type == null || type.isBlank() ? null : type.trim().toLowerCase(Locale.ROOT);
         if (normalizedType != null && !VALID_TYPES.contains(normalizedType)) normalizedType = null;
         String normalizedDifficulty = difficulty == null || difficulty.isBlank()
                 ? null : difficulty.trim().toUpperCase(Locale.ROOT);
         String normalizedSlug = roadmapSlug == null || roadmapSlug.isBlank()
                 ? null : roadmapSlug.trim().toLowerCase(Locale.ROOT);
+        int effectiveLimit = Math.max(1, Math.min(limit, MAX_LIMIT));
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("query", q);
         out.put("type", normalizedType);
         out.put("topicId", topicId);
-        out.put("roadmapSlug", roadmapSlug);
-        out.put("difficulty", difficulty);
+        out.put("roadmapSlug", normalizedSlug);
+        out.put("difficulty", normalizedDifficulty);
+        out.put("limit", effectiveLimit);
 
         if (query.length() < 2) {
             empty(out);
@@ -86,10 +92,10 @@ public class SearchController {
         if (matches(normalizedType, "topic")) {
             for (Topic t : topicRepository.findAll()) {
                 if (topicId != null && !topicId.equals(t.getId())) continue;
-                String hay = ((t.getName() == null ? "" : t.getName()) + " "
-                        + (t.getDescription() == null ? "" : t.getDescription())).toLowerCase(Locale.ROOT);
+                String hay = normalize((t.getName() == null ? "" : t.getName()) + " "
+                        + (t.getDescription() == null ? "" : t.getDescription()));
                 if (hay.contains(query)) topics.add(topicToMap(t));
-                if (topics.size() >= 10) break;
+                if (topics.size() >= effectiveLimit) break;
             }
         }
 
@@ -97,24 +103,23 @@ public class SearchController {
         if (matches(normalizedType, "summary")) {
             for (Summary s : summaryRepository.findAll()) {
                 if (!matchesTopic(topicId, s.getTopic() == null ? null : s.getTopic().getId())) continue;
-                String hay = ((s.getTitle() == null ? "" : s.getTitle()) + " "
-                        + (s.getContent() == null ? "" : s.getContent())).toLowerCase(Locale.ROOT);
+                String hay = normalize((s.getTitle() == null ? "" : s.getTitle()) + " "
+                        + (s.getContent() == null ? "" : s.getContent()));
                 if (hay.contains(query)) summaries.add(summaryToMap(s));
-                if (summaries.size() >= 10) break;
+                if (summaries.size() >= effectiveLimit) break;
             }
         }
 
-        Map<Long, String> roadmapSlugs = new HashMap<>();
-        roadmapRepository.findAll().forEach(r -> roadmapSlugs.put(r.getId(), r.getSlug()));
-
         List<Map<String, Object>> nodes = new ArrayList<>();
         if (matches(normalizedType, "node")) {
+            Map<Long, String> roadmapSlugs = new HashMap<>();
+            roadmapRepository.findAll().forEach(r -> roadmapSlugs.put(r.getId(), r.getSlug()));
             for (RoadmapNode n : nodeRepository.findAll()) {
                 if (!matchesTopic(topicId, n.getTopic() == null ? null : n.getTopic().getId())) continue;
                 String slug = n.getRoadmap() == null ? null : roadmapSlugs.get(n.getRoadmap().getId());
-                if (normalizedSlug != null && (slug == null || !slug.toLowerCase(Locale.ROOT).contains(normalizedSlug))) continue;
-                String hay = ((n.getTitle() == null ? "" : n.getTitle()) + " "
-                        + (n.getDescription() == null ? "" : n.getDescription())).toLowerCase(Locale.ROOT);
+                if (normalizedSlug != null && (slug == null || !slug.equalsIgnoreCase(normalizedSlug))) continue;
+                String hay = normalize((n.getTitle() == null ? "" : n.getTitle()) + " "
+                        + (n.getDescription() == null ? "" : n.getDescription()));
                 if (hay.contains(query)) {
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("id", n.getId());
@@ -126,7 +131,7 @@ public class SearchController {
                     m.put("topicId", n.getTopic() == null ? null : n.getTopic().getId());
                     nodes.add(m);
                 }
-                if (nodes.size() >= 15) break;
+                if (nodes.size() >= effectiveLimit) break;
             }
         }
 
@@ -135,9 +140,9 @@ public class SearchController {
             for (Question question : questionRepository.findAll()) {
                 if (!matchesTopic(topicId, question.getTopic() == null ? null : question.getTopic().getId())) continue;
                 if (!matchesDifficulty(normalizedDifficulty, question.getDifficulty())) continue;
-                String hay = ((question.getText() == null ? "" : question.getText()) + " "
+                String hay = normalize((question.getText() == null ? "" : question.getText()) + " "
                         + (question.getExplanation() == null ? "" : question.getExplanation()) + " "
-                        + (question.getCategory() == null ? "" : question.getCategory())).toLowerCase(Locale.ROOT);
+                        + (question.getCategory() == null ? "" : question.getCategory()));
                 if (hay.contains(query)) {
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("id", question.getId());
@@ -147,7 +152,7 @@ public class SearchController {
                     m.put("difficulty", question.getDifficulty());
                     questions.add(m);
                 }
-                if (questions.size() >= 15) break;
+                if (questions.size() >= effectiveLimit) break;
             }
         }
 
@@ -156,8 +161,8 @@ public class SearchController {
             for (Flashcard f : flashcardRepository.findAll()) {
                 if (!matchesTopic(topicId, f.getTopic() == null ? null : f.getTopic().getId())) continue;
                 if (!matchesDifficulty(normalizedDifficulty, f.getDifficulty())) continue;
-                String hay = ((f.getFront() == null ? "" : f.getFront()) + " "
-                        + (f.getBack() == null ? "" : f.getBack())).toLowerCase(Locale.ROOT);
+                String hay = normalize((f.getFront() == null ? "" : f.getFront()) + " "
+                        + (f.getBack() == null ? "" : f.getBack()));
                 if (hay.contains(query)) {
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("id", f.getId());
@@ -168,7 +173,7 @@ public class SearchController {
                     m.put("difficulty", f.getDifficulty());
                     flashcards.add(m);
                 }
-                if (flashcards.size() >= 15) break;
+                if (flashcards.size() >= effectiveLimit) break;
             }
         }
 
@@ -177,8 +182,8 @@ public class SearchController {
             for (Exercise e : exerciseRepository.findAll()) {
                 if (!matchesTopic(topicId, e.getTopic() == null ? null : e.getTopic().getId())) continue;
                 if (!matchesDifficulty(normalizedDifficulty, e.getDifficulty())) continue;
-                String hay = ((e.getTitle() == null ? "" : e.getTitle()) + " "
-                        + (e.getDescription() == null ? "" : e.getDescription())).toLowerCase(Locale.ROOT);
+                String hay = normalize((e.getTitle() == null ? "" : e.getTitle()) + " "
+                        + (e.getDescription() == null ? "" : e.getDescription()));
                 if (hay.contains(query)) {
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("id", e.getId());
@@ -189,7 +194,7 @@ public class SearchController {
                     m.put("difficulty", e.getDifficulty());
                     exercises.add(m);
                 }
-                if (exercises.size() >= 15) break;
+                if (exercises.size() >= effectiveLimit) break;
             }
         }
 
@@ -199,6 +204,12 @@ public class SearchController {
         out.put("questions", questions);
         out.put("flashcards", flashcards);
         out.put("exercises", exercises);
+        out.put("hasMore", topics.size() >= effectiveLimit
+                || summaries.size() >= effectiveLimit
+                || nodes.size() >= effectiveLimit
+                || questions.size() >= effectiveLimit
+                || flashcards.size() >= effectiveLimit
+                || exercises.size() >= effectiveLimit);
         return out;
     }
 
@@ -209,6 +220,15 @@ public class SearchController {
         out.put("questions", List.of());
         out.put("flashcards", List.of());
         out.put("exercises", List.of());
+        out.put("hasMore", false);
+    }
+
+    /** Remove acentos e normaliza caixa para busca pt-BR (ex.: "questoes" encontra "Questões"). */
+    private static String normalize(String s) {
+        if (s == null) return "";
+        String decomposed = Normalizer.normalize(s, Normalizer.Form.NFD);
+        return decomposed.replaceAll("\\p{InCombiningDiacriticalMarks}+", "")
+                .trim().toLowerCase(Locale.ROOT);
     }
 
     private static boolean matches(String filter, String type) {

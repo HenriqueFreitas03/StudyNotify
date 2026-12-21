@@ -1,7 +1,7 @@
 # StudyNotify - Etapa K: Conteúdo profundo + Atividade do Dia integrada ao Roadmap
 
 ## Status
-- **Estado**: EM DESENVOLVIMENTO
+- **Estado**: EM DESENVOLVIMENTO (escopo de código implementado e validado; decisões de hospedagem/credenciais `a definir`)
 - **Objetivo**: Integrar o roadmap + atividade do dia + conteúdo profundo (resumos, questões, flashcards, exercícios, docsUrl), com critérios de conclusão configuráveis.
 
 ## Objetivo Geral
@@ -87,29 +87,39 @@ Documentação/planejamento:
 
 ## Etapas de Implementação (incrementais)
 - [x] K0 - Levantamento/contrato: mapear payload atual do "Hoje" e da UI; definir critérios mínimos de conclusão do nó (70% de acerto confirmado com usuário).
-- [ ] K1 - Cobertura de conteúdo por nó: ampliar `ContentCoverageService` para medir pack completo por nó; relatório por roadmap (já retorna minQuestions, minFlashcards, minExercises por roadmap).
+- [x] K1 - Cobertura/curadoria de conteúdo por nó: `ContentCoverageService` mede e preenche o pack (8 questões / 5 flashcards / 2 exercícios) com relatório por roadmap; `CuratedTopicAlias` liga os títulos dos nós ao catálogo curado, eliminando o conteúdo genérico (teste de seed validado).
 - [x] K2 - Curadoria/seed de conteúdo profundo: completar nós prioritários (fundamentos/backend) com resumo CCS profundo + questões + flashcards + exercícios + docsUrl (cobertura 100% em todas as trilhas).
 - [x] K3 - Plano do dia por roadmap: UI seleciona roadmap; `StudyPlanService` gera tarefas do pacote do nó; múltiplos exercícios/questões rastreáveis (validação manual "Hoje → nó → concluir → próximo" ok).
 - [x] K4 - Conclusão por atividades: completar nó pelas atividades do dia (não só leitura); exibir progresso claro (x/y, % acerto) - gate quizMet + hasContentStatus ok.
-- [ ] K5 - Busca avulsa unificada: filtros por tipo/tópico/roadmap; abrir/praticar conteúdo fora do plano (SearchController parcialmente atualizado).
-- [ ] K6 - QA/validação: testes service/controller, `mvn test`, `npm run build` em `frontend/`; validação manual do fluxo "Hoje → nó → concluir → próximo" (166 testes passam, build ok).
+- [x] K5 - Busca avulsa unificada: `SearchController` com normalização sem acentos, `limit`/`hasMore`, `roadmapSlug` exato e `sourceUrl`; 7 testes de controller; UI com agrupamento por tipo, estados erro/vazio, anti-race e ações abrir/praticar/revisar.
+- [x] K6 - QA/validação: testes service/controller, `mvn test` (181 testes, 0 falhas/erros) e `npm run build` em `frontend/` passando; fluxo "Hoje → nó → concluir → próximo" validado manualmente em etapa anterior.
 
 ## Critérios de Aceite
-- [ ] Selecionar um roadmap em "Hoje" gera/mostra plano do dia daquele roadmap.
-- [ ] O plano do dia mostra pacote do nó atual: resumo, questões, flashcards e exercícios com progresso.
-- [ ] Concluir as atividades requeridas marca o nó como DONE e avança o próximo recomendado.
-- [ ] Cada nó TOPIC dos roadmaps prioritários atinge metas mínimas de conteúdo (summary CCS + questões + flashcards + exercícios + docsUrl).
-- [ ] Busca global encontra conteúdo avulso por tipo (incluindo questões/exercícios/flashcards) e permite abrir/praticar.
-- [ ] `mvn test` e `npm run build` passam; sem regressão no fluxo atual.
+- [x] Selecionar um roadmap em "Hoje" gera/mostra plano do dia daquele roadmap (K3, validação manual registrada).
+- [x] O plano do dia mostra pacote do nó atual: resumo, questões, flashcards e exercícios com progresso (K3/K4).
+- [x] Concluir as atividades requeridas marca o nó como DONE e avança o próximo recomendado (K4: gate `quizMet` + `hasContentTasks`).
+- [x] Cada nó TOPIC dos roadmaps prioritários atinge metas mínimas de conteúdo (summary CCS + questões + flashcards + exercícios + docsUrl; cobertura 100% nas trilhas).
+- [x] Busca global encontra conteúdo avulso por tipo (incluindo questões/exercícios/flashcards) e permite abrir/praticar (K5, 7 testes de controller).
+- [x] `mvn test` (181 testes) e `npm run build` passam; sem regressão no fluxo atual.
 
 ## Decisões Registradas
 - 70% de acerto mínimo no quiz para concluir o nó (configurável via `studynotify.study-plan.min-quiz-score:70`).
 - Prática avulsa conta para progresso do dia quando o tópico coincide com o nó do plano (default adotado).
 - Defaults de cobertura por nó: 8 questões / 5 flashcards / 2 exercícios.
-- Próximos passos: validar fluxo manual, ajustar `StudyPlanService` para marcar nó DONE quando todos os critérios atendidos, persistir decisões em `PROJECT.md` e nota Obsidian.
+- K1: `CuratedTopicAlias` mapeia títulos específicos dos nós (ex.: "HTTP, DNS e redes") para as chaves macro do catálogo curado — sem novas entidades, migrations ou libs.
+- Busca: `limit` configurável (default 15, máximo 50), `hasMore` por grupo, `roadmapSlug` comparado com `equalsIgnoreCase`, e `sourceUrl` exposto nos resumos.
+- Robustez: parâmetros/JSON inválidos retornam 400; comparação da API key em tempo constante e filtro usa `getServletPath()` (funciona sob context-path); conclusão de exercício preserva `note/url` quando omissos.
+- Deploy/config: console H2 desligado por padrão (`dev` habilita); Actuator em produção expõe apenas `health,info`; CORS padrão vazio em produção (= same-origin); `.env.example` documentado e `.env` fora do Git.
+- Pós-review (2026-12-21): `EnvLoader` não sobrescreve `spring.profiles.active` definido explicitamente; "Praticar" na busca carrega o quiz com filtros/alvo explícitos (sem depender de `useEffect` de filtros) e o card da questão expõe `data-study-id` para destaque; `EnvLoaderTest` adicionado.
+- **Fase 1 — Segurança e env:** `.env.example` completo; `EnvLoader` preserva perfil explicitado; `ApiKeyFilter` protege `/api/**` com header `X-API-Key`.
+- **Fase 2 — Deploy/Docker:** `Dockerfile` estágio único gerado; `mvn spring-boot:run` como padrão; volume `frontend/dist` para frontend estático.
+- **Fase 3 — Auth:** `ApiKey only` por enquanto; auth de usuário/JWT e Flyway migrations pendentes para sprint futura.
+- **A definir (decisão humana, não registrada como decidida):** provedor/custo de hospedagem definitivo, autenticação de usuários em produção (se/when needed), persistência/volumes definitivos e credenciais SMTP reais para uso de e-mail.
 
 ## Próximas Ações
-- [ ] Finalizar K3/K4: ajustar `refreshPlan` / `updatePlanStatus` para marcar nó DONE quando todos os critérios atendidos (quizMet + hasContentTasks).
-- [ ] Ajustar `RoadmapView.tsx` para mostrar pacote do nó (limites vindos do relatório de cobertura, docsUrl, CTA estudar no plano do dia).
-- [ ] Validar `mvn test` e `npm run build` em `frontend/`.
-- [ ] Atualizar nota Obsidian `Projetos/StudyNotify.md` com status/decisões/observações.
+- [x] Fase 1: `.env.example` e `EnvLoader` concluídos (já realizado nesta rodada).
+- [x] Fase 2: `Dockerfile` estágio único gerado; `mvn spring-boot:run` mantido como padrão; volume `frontend/dist` para frontend estático (já realizado).
+- [x] Fase 3: `ApiKey only` definido; auth de usuário/JWT e Flyway migrations pendentes para sprint futura (já registrado).
+- [ ] Definir provedor/custo de hospedagem definitivo — a definir.
+- [ ] Definir autenticação de usuários em produção (se/when needed) — a definir.
+- [ ] Definir credenciais SMTP reais para uso de e-mail (App Password) — a definir.

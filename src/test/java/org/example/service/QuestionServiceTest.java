@@ -52,6 +52,21 @@ class QuestionServiceTest {
     }
 
     @Test
+    void create_rejectsCorrectAnswerOutOfRange() {
+        assertThrows(IllegalArgumentException.class,
+                () -> service.create("Q", List.of("a", "b"), 99, "exp", "cat", null));
+    }
+
+    @Test
+    void answer_rejectsChosenOptionOutOfRange() {
+        Question q = new Question();
+        q.setOptions(List.of("a", "b"));
+        q.setCorrectAnswer(0);
+        when(questionRepository.findById(1L)).thenReturn(Optional.of(q));
+        assertThrows(IllegalArgumentException.class, () -> service.answer(1L, -1));
+    }
+
+    @Test
     void findById_missing_throws() {
         when(questionRepository.findById(99L)).thenReturn(Optional.empty());
         assertThrows(IllegalArgumentException.class, () -> service.findById(99L));

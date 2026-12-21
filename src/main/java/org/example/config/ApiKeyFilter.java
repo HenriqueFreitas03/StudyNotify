@@ -9,6 +9,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 
 /**
  * Optional API-key protection for /api/**.
@@ -27,11 +29,10 @@ public class ApiKeyFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         if (apiKey.isBlank()) return true; // disabled
-        String path = request.getRequestURI();
+        // getServletPath ignora o context-path: com getRequestURI a protecao some sob /ctx.
+        String path = request.getServletPath();
         if (path == null) return true;
         if (!path.startsWith("/api/")) return true;
-        // allow health/info and SSE stream handshake without breaking public probes? keep health open
-        if (path.equals("/api/actuator") || path.startsWith("/api/actuator/")) return true;
         // allow preflight
         return "OPTIONS".equalsIgnoreCase(request.getMethod());
     }
@@ -46,7 +47,8 @@ public class ApiKeyFilter extends OncePerRequestFilter {
                 provided = auth.substring(7).trim();
             }
         }
-        if (apiKey.equals(provided)) {
+        if (provided != null && MessageDigest.isEqual(
+                apiKey.getBytes(StandardCharsets.UTF_8), provided.getBytes(StandardCharsets.UTF_8))) {
             filterChain.doFilter(request, response);
             return;
         }

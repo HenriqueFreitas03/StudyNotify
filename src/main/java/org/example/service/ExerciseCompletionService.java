@@ -26,8 +26,8 @@ public class ExerciseCompletionService {
                 .orElseGet(ExerciseCompletion::new);
         completion.setExerciseId(exerciseId);
         completion.setCompletedAt(LocalDateTime.now());
-        completion.setNote(note);
-        completion.setUrl(url);
+        if (note != null) completion.setNote(note);
+        if (url != null) completion.setUrl(url);
         return repository.save(completion);
     }
 

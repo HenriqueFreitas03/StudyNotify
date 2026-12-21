@@ -12,7 +12,11 @@ public final class EnvLoader {
     }
 
     public static void load() {
-        Path envFile = Paths.get(".env");
+        load(Paths.get(".env"));
+    }
+
+    /** Visibilidade de pacote para testes; produção usa {@link #load()}. */
+    static void load(Path envFile) {
         if (!Files.exists(envFile)) {
             return;
         }
@@ -38,7 +42,16 @@ public final class EnvLoader {
                 if (System.getProperty(key) != null) {
                     continue;
                 }
+                // Nao sobrescreve um perfil definido explicitamente (ex.: -Dspring.profiles.active=prod).
+                if ("SPRING_PROFILES_ACTIVE".equals(key)
+                        && System.getProperty("spring.profiles.active") != null) {
+                    continue;
+                }
                 System.setProperty(key, value);
+                // Perfil Spring precisa da forma canonica quando vem do .env.
+                if ("SPRING_PROFILES_ACTIVE".equals(key)) {
+                    System.setProperty("spring.profiles.active", value);
+                }
             }
         } catch (IOException ignored) {
         }

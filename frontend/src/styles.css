@@ -989,6 +989,20 @@ input[type="radio"] {
   display: flex;
   align-items: center;
   gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.search-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-bottom: 0.75rem;
+}
+
+.is-highlighted {
+  outline: 2px solid var(--accent, #7c5cff);
+  outline-offset: 2px;
+  scroll-margin-block: 1rem;
 }
 
 .list__btn {

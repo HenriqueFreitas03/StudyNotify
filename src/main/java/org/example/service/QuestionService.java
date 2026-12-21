@@ -82,9 +82,13 @@ public class QuestionService {
     public Question create(String text, List<String> options, int correctAnswer,
                           String explanation, String category, String difficulty, List<String> tags,
                           String type, String codeSnippet, Long topicId) {
+        List<String> opts = options == null ? new ArrayList<>() : new ArrayList<>(options);
+        if (!opts.isEmpty() && (correctAnswer < 0 || correctAnswer >= opts.size())) {
+            throw new IllegalArgumentException("correctAnswer fora do intervalo das opções");
+        }
         Question q = new Question();
         q.setText(text.trim());
-        q.setOptions(options == null ? new ArrayList<>() : new ArrayList<>(options));
+        q.setOptions(opts);
         q.setCorrectAnswer(correctAnswer);
         q.setExplanation(explanation);
         applyDifficultyCategory(q, difficulty, category);
@@ -141,6 +145,10 @@ public class QuestionService {
     @Transactional
     public QuestionAttempt answer(Long questionId, int chosenOption) {
         Question q = findById(questionId);
+        List<String> opts = q.getOptions();
+        if (opts != null && !opts.isEmpty() && (chosenOption < 0 || chosenOption >= opts.size())) {
+            throw new IllegalArgumentException("chosenOption fora do intervalo das opções");
+        }
         QuestionAttempt attempt = new QuestionAttempt();
         attempt.setQuestion(q);
         attempt.setChosenOption(chosenOption);

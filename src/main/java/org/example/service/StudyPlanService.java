@@ -74,7 +74,8 @@ public class StudyPlanService {
         this.exerciseCompletionRepository = exerciseCompletionRepository;
     }
 
-    public Map<String, Object> today(String slug) {
+    /** Sincronizado: evita que duas requisicoes simultaneas criem tarefas duplicadas no mesmo plano. */
+    public synchronized Map<String, Object> today(String slug) {
         try {
             StudyGoal goal = goalService.get();
             String effectiveSlug = (slug == null || slug.isBlank()) ? goal.getRoadmapSlug() : slug.trim();

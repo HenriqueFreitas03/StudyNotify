@@ -59,6 +59,24 @@ class ExerciseCompletionServiceTest {
     }
 
     @Test
+    void complete_withNullFieldsPreservesExistingNoteAndUrl() {
+        Exercise exercise = new Exercise();
+        exercise.setId(5L);
+        when(exerciseService.findById(5L)).thenReturn(exercise);
+        ExerciseCompletion existing = new ExerciseCompletion();
+        existing.setExerciseId(5L);
+        existing.setNote("old note");
+        existing.setUrl("https://example.com/old");
+        when(repository.findByExerciseId(5L)).thenReturn(Optional.of(existing));
+        when(repository.save(any(ExerciseCompletion.class))).thenAnswer(i -> i.getArgument(0));
+
+        ExerciseCompletion result = service.complete(5L, null, null);
+
+        assertEquals("old note", result.getNote());
+        assertEquals("https://example.com/old", result.getUrl());
+    }
+
+    @Test
     void undo_deletesWhenPresent() {
         ExerciseCompletion existing = new ExerciseCompletion();
         when(repository.findByExerciseId(5L)).thenReturn(Optional.of(existing));

@@ -255,8 +255,9 @@ public class CuratedContentSeedService {
     @Transactional
     public int seedTopic(Topic topic) {
         if (topic == null || topic.getName() == null || topic.getId() == null) return 0;
-        String[][] facts = FACTS.get(topic.getName().trim());
-        String[][] drills = DRILLS.get(topic.getName().trim());
+        String curatedKey = CuratedTopicAlias.resolve(topic.getName());
+        String[][] facts = FACTS.get(curatedKey);
+        String[][] drills = DRILLS.get(curatedKey);
         if (facts == null) return 0;
 
         Set<String> questionTexts = new HashSet<>();
