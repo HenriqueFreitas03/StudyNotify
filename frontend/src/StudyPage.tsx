@@ -876,23 +876,43 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
         }
         break;
       case 'COMPLETE_NODE': {
-        const nodeId = planToday?.nextNode?.id;
-        if (nodeId) {
-          try {
-            await api(`/api/roadmaps/nodes/${nodeId}/status`, {
-              method: 'PUT',
-              body: JSON.stringify({ status: 'DONE' }),
-            });
-          } catch {
-            /* ignore */
-          }
-        }
+        // A conclusao do no e feita pelo backend somente com conteudo real e
+        // todas as tarefas/gates atendidos; nunca por atalho manual (Etapa L1).
+        setPlanError(null);
         await refreshPlan();
+        if (planToday?.pack && planToday.pack.ready === false) {
+          setPlanError('No em preparacao: conclua a curadoria do conteudo antes de concluir.');
+        }
         break;
       }
       default:
         break;
     }
+  }
+
+  async function planAction(endpoint: string, body: Record<string, unknown>) {
+    setPlanLoading(true);
+    setPlanError(null);
+    try {
+      const data = await api<StudyPlanPayload & { error?: string }>(endpoint, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      });
+      setPlanToday({ ...data, tasks: Array.isArray((data as any).tasks) ? (data as any).tasks : [] });
+      if ((data as any).error) setPlanError(String((data as any).error));
+    } catch (err) {
+      setPlanError(err instanceof Error ? err.message : 'Falha ao atualizar o plano do dia');
+      await loadPlanToday(planToday?.roadmapSlug);
+    } finally {
+      setPlanLoading(false);
+    }
+  }
+
+  async function selectStudyNode(nodeId: number) {
+    await planAction('/api/study-plan/select-node', {
+      slug: planToday?.roadmapSlug,
+      nodeId,
+    });
   }
 
   async function adjustTask(task: StudyTask, delta: number) {
@@ -1119,6 +1139,10 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
               onTaskAction={handleTaskAction}
               onAdjust={adjustTask}
               onRefresh={refreshPlan}
+              onFinishDay={() => planAction('/api/study-plan/finish-day', { slug: planToday.roadmapSlug })}
+              onContinueDay={() => planAction('/api/study-plan/continue', { slug: planToday.roadmapSlug })}
+              onSelectNode={selectStudyNode}
+              onOpenRoadmap={() => setTab('roadmaps')}
             />
           </>
         ) : (
@@ -1270,7 +1294,15 @@ export default function StudyPage({ initialTab }: { initialTab?: StudyTab }) {
       {tab === 'roadmaps' && (
         <RoadmapView
           onOpenSummary={openSummaryReader}
-          onStudyNode={(roadmapSlug) => { loadPlanToday(roadmapSlug); setTab('today'); }}
+          onStudyNode={(roadmapSlug, nodeId) => {
+            if (nodeId != null) {
+              planAction('/api/study-plan/select-node', { slug: roadmapSlug, nodeId })
+                .then(() => setTab('today'));
+            } else {
+              loadPlanToday(roadmapSlug);
+              setTab('today');
+            }
+          }}
         />
       )}
 

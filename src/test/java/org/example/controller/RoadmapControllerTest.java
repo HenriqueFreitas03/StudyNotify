@@ -1,6 +1,7 @@
 package org.example.controller;
 
 import org.example.dto.RoadmapGraph;
+import org.example.dto.RoadmapPath;
 import org.example.dto.RoadmapProgress;
 import org.example.entity.Roadmap;
 import org.example.service.RoadmapService;
@@ -114,5 +115,24 @@ class RoadmapControllerTest {
                                 {"status":"X"}
                                 """))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void updateStatus_gateBlocksDone_shouldReturnBadRequest() throws Exception {
+        when(service.updateNodeStatus(anyLong(), any())).thenThrow(
+                new IllegalArgumentException("No em preparacao; nao e possivel concluir sem conteudo real"));
+        mockMvc.perform(put("/api/roadmaps/nodes/1/status")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"status":"DONE"}
+                                """))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void path_shouldReturnOk() throws Exception {
+        when(service.path(any(), any())).thenReturn(new RoadmapPath("backend", "Backend", 1L, 2L, List.of()));
+        mockMvc.perform(get("/api/roadmaps/backend/path").param("currentNodeId", "1"))
+                .andExpect(status().isOk());
     }
 }

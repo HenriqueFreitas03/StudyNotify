@@ -90,6 +90,24 @@ public class StudyPlanController {
         return planService.adjustTaskProgress(id, delta == null ? 1 : delta);
     }
 
+    @PostMapping("/finish-day")
+    public Map<String, Object> finishDay(@RequestBody(required = false) Map<String, Object> body) {
+        Map<String, Object> b = body == null ? Map.of() : body;
+        return planService.finishDay(asString(b.get("slug")));
+    }
+
+    @PostMapping("/continue")
+    public Map<String, Object> continueDay(@RequestBody(required = false) Map<String, Object> body) {
+        Map<String, Object> b = body == null ? Map.of() : body;
+        return planService.continueDay(asString(b.get("slug")));
+    }
+
+    @PostMapping("/select-node")
+    public Map<String, Object> selectNode(@RequestBody(required = false) Map<String, Object> body) {
+        Map<String, Object> b = body == null ? Map.of() : body;
+        return planService.selectNode(asString(b.get("slug")), parseLong(b.get("nodeId")));
+    }
+
     @GetMapping("/roadmaps")
     public java.util.List<Map<String, Object>> roadmaps() {
         return planService.roadmapOptions();

@@ -1,6 +1,7 @@
 import Badge from './Badge';
 import Button from './Button';
 import Card from './Card';
+import RoadmapPath, { type RoadmapPathData } from './RoadmapPath';
 
 export interface StudyTask {
   id: number;
@@ -11,6 +12,7 @@ export interface StudyTask {
   summaryId?: number | null;
   exerciseId?: number | null;
   topicId?: number | null;
+  nodeId?: number | null;
   orderIndex: number;
 }
 
@@ -34,6 +36,9 @@ export interface StudyPlanPack {
   flashcards: number;
   flashcardsDue: number;
   exercises: number;
+  contentStatus?: string;
+  contentMissing?: string[];
+  ready?: boolean;
 }
 
 export interface StudyPlanPayload {
@@ -60,6 +65,11 @@ export interface StudyPlanPayload {
   planProgress?: { done: number; target: number; percent: number };
   nextNode?: { id: number; title: string; status?: string } | null;
   stats?: { streakDays?: number; focusMinutesToday?: number };
+  completedToday?: { id: number; title: string; completedAt: string }[];
+  dayStatus?: string;
+  goalMetToday?: boolean;
+  trailComplete?: boolean;
+  roadmapPath?: RoadmapPathData | null;
 }
 
 const TASK_LABEL: Record<string, string> = {
@@ -90,12 +100,22 @@ interface Props {
   onTaskAction: (task: StudyTask) => void;
   onAdjust: (task: StudyTask, delta: number) => void;
   onRefresh: () => void;
+  onFinishDay?: () => void;
+  onContinueDay?: () => void;
+  onSelectNode?: (nodeId: number) => void;
+  onOpenRoadmap?: () => void;
 }
 
-export default function StudyTaskList({ plan, loading, roadmaps, onSelectRoadmap, onTaskAction, onAdjust, onRefresh }: Props) {
+export default function StudyTaskList({
+  plan, loading, roadmaps, onSelectRoadmap, onTaskAction, onAdjust, onRefresh,
+  onFinishDay, onContinueDay, onSelectNode, onOpenRoadmap,
+}: Props) {
   const percent = plan.planProgress?.percent ?? plan.plan?.percent ?? 0;
   const done = plan.planProgress?.done ?? 0;
   const total = plan.planProgress?.target ?? plan.tasks.length;
+  const contentReady = plan.pack?.ready ?? plan.pack?.contentStatus === 'READY';
+  const contentMissing = plan.pack?.contentMissing ?? [];
+  const dayStatus = plan.dayStatus ?? 'ACTIVE';
 
   return (
     <Card>
@@ -178,8 +198,11 @@ export default function StudyTaskList({ plan, loading, roadmaps, onSelectRoadmap
           <span className="chip">Pacote do no: <strong>{plan.pack.questions}</strong> questoes</span>
           <span className="chip"><strong>{plan.pack.flashcards}</strong> flashcards ({plan.pack.flashcardsDue} devidos)</span>
           <span className="chip"><strong>{plan.pack.exercises}</strong> exercicios</span>
+          <Badge tone={contentReady ? 'success' : 'warning'}>
+            {contentReady ? 'conteudo real pronto' : 'no em preparacao'}
+          </Badge>
           <Badge tone={plan.pack.summaryComplete ? 'success' : 'warning'}>
-            {plan.pack.summaryComplete ? 'resumo CCS' : 'resumo incompleto'}
+            {plan.pack.summaryComplete ? 'resumo CCS real' : 'resumo CCS incompleto'}
           </Badge>
           {plan.pack.docsUrl && (
             <a className="btn btn--secondary btn--sm" href={plan.pack.docsUrl} target="_blank" rel="noreferrer">
@@ -189,23 +212,79 @@ export default function StudyTaskList({ plan, loading, roadmaps, onSelectRoadmap
         </div>
       )}
 
+      {plan.pack && !contentReady && (
+        <p className="status status--warn" role="status">
+          Este no esta <strong>em preparacao</strong> e nao pode ser concluido.
+          {contentMissing.length > 0 ? ` Conteudo real pendente: ${contentMissing.join(', ')}.` : ''}
+          {' '}Use a aba Roadmap para acompanhar a curadoria ou continue com outro no pronto.
+          {onOpenRoadmap && (
+            <>
+              {' '}
+              <Button size="sm" variant="ghost" onClick={onOpenRoadmap}>Abrir roadmap</Button>
+            </>
+          )}
+        </p>
+      )}
+
+      {plan.completedToday && plan.completedToday.length > 0 && (
+        <div className="chip-row" aria-label="Nos concluidos hoje">
+          <span className="status small">Concluidos hoje:</span>
+          {plan.completedToday.map((n) => (
+            <Badge key={n.id} tone="success">{n.title}</Badge>
+          ))}
+        </div>
+      )}
+
+      <div className="day-actions form-row" style={{ marginTop: 0 }}>
+        {onFinishDay && dayStatus !== 'FINISHED' && dayStatus !== 'TRAIL_COMPLETE' && (
+          <Button size="sm" variant="ghost" disabled={loading} onClick={onFinishDay}>
+            Encerrar o dia
+          </Button>
+        )}
+        {onContinueDay && (dayStatus === 'GOAL_MET' || (plan.goalMetToday && dayStatus !== 'TRAIL_COMPLETE')) && (
+          <Button size="sm" variant="secondary" disabled={loading} onClick={onContinueDay}>
+            Continuar para o proximo no
+          </Button>
+        )}
+        {dayStatus === 'FINISHED' && (
+          <Badge tone="info">Dia encerrado</Badge>
+        )}
+        {dayStatus === 'TRAIL_COMPLETE' && (
+          <Badge tone="success">Trilha concluida</Badge>
+        )}
+      </div>
+
+      {plan.roadmapPath && (
+        <RoadmapPath
+          path={plan.roadmapPath}
+          compact
+          onSelectNode={onSelectNode}
+          busy={loading}
+        />
+      )}
+
       {plan.tasks.length === 0 ? (
         <p className="status">Nenhuma tarefa para hoje. Atualize ou conclua o no atual do roadmap.</p>
       ) : (
         <ul className="plan-list">
           {plan.tasks.map((task) => {
-            const pct = task.targetCount <= 0
-              ? 100
+            const noTarget = task.targetCount <= 0;
+            const pct = noTarget
+              ? 0
               : Math.round((Math.min(task.progressCount, task.targetCount) * 100) / task.targetCount);
+            const taskLabel = TASK_LABEL[task.type] ?? task.type;
+            const taskStatus = noTarget && task.status !== 'DONE'
+              ? 'em preparacao'
+              : (STATUS_LABEL[task.status] ?? task.status);
             return (
               <li key={task.id} className={`plan-task plan-task--${task.status.toLowerCase()}`}>
                 <div className="plan-task__head">
-                  <span className="plan-task__title">{TASK_LABEL[task.type] ?? task.type}</span>
-                  <Badge tone={STATUS_TONE[task.status] ?? 'default'}>
-                    {STATUS_LABEL[task.status] ?? task.status}
+                  <span className="plan-task__title">{taskLabel}</span>
+                  <Badge tone={noTarget && task.status !== 'DONE' ? 'warning' : (STATUS_TONE[task.status] ?? 'default')}>
+                    {taskStatus}
                   </Badge>
                   <span className="plan-task__count mono">
-                    {task.progressCount}/{task.targetCount}
+                    {noTarget ? 'sem meta' : `${task.progressCount}/${task.targetCount}`}
                   </span>
                 </div>
                 <div
@@ -214,7 +293,7 @@ export default function StudyTaskList({ plan, loading, roadmaps, onSelectRoadmap
                   aria-valuenow={pct}
                   aria-valuemin={0}
                   aria-valuemax={100}
-                  aria-label={`Progresso de ${TASK_LABEL[task.type] ?? task.type}`}
+                  aria-label={`Progresso de ${taskLabel}`}
                 >
                   <span className="roadmap-progress__bar" style={{ width: `${pct}%` }} />
                 </div>
@@ -222,7 +301,7 @@ export default function StudyTaskList({ plan, loading, roadmaps, onSelectRoadmap
                   <Button size="sm" variant="secondary" onClick={() => onTaskAction(task)}>
                     Abrir
                   </Button>
-                  {task.status !== 'DONE' && task.type !== 'COMPLETE_NODE' && (
+                  {task.status !== 'DONE' && !noTarget && task.type !== 'COMPLETE_NODE' && (
                     <Button size="sm" variant="ghost" onClick={() => onAdjust(task, 1)}>
                       +1
                     </Button>

@@ -59,6 +59,7 @@ class StudyPlanServiceTest {
     @Mock private StudyPlanTaskRepository taskRepository;
     @Mock private ReadingProgressRepository readingProgressRepository;
     @Mock private ExerciseCompletionRepository exerciseCompletionRepository;
+    @Mock private ContentCoverageService coverageService;
 
     private StudyPlanService service;
     private StudyGoal goal;
@@ -70,7 +71,8 @@ class StudyPlanServiceTest {
     void setUp() {
         service = new StudyPlanService(roadmapService, goalService, sessionRepository, summaryRepository,
                 questionRepository, attemptRepository, flashcardRepository, exerciseRepository, nodeRepository,
-                planRepository, taskRepository, readingProgressRepository, exerciseCompletionRepository);
+                planRepository, taskRepository, readingProgressRepository, exerciseCompletionRepository,
+                coverageService);
 
         goal = new StudyGoal();
         goal.setId(9L);
@@ -122,11 +124,22 @@ class StudyPlanServiceTest {
                         new org.example.entity.Flashcard()));
         lenient().when(readingProgressRepository.findBySummaryId(100L)).thenReturn(Optional.empty());
         lenient().when(attemptRepository.countSinceAndTopic(any(), anyLong())).thenReturn(0L);
+        lenient().when(attemptRepository.countCorrectSinceAndTopic(any(), anyLong())).thenReturn(0L);
         lenient().when(flashcardRepository.countReviewedSince(any(), anyLong())).thenReturn(0L);
         lenient().when(exerciseCompletionRepository.existsByExerciseId(anyLong())).thenReturn(false);
         lenient().when(sessionRepository.totalFocusMinutesSince(any(), any())).thenReturn(0);
         lenient().when(sessionRepository.totalFocusMinutes(any())).thenReturn(0);
         lenient().when(sessionRepository.findAll()).thenReturn(List.of());
+        lenient().when(coverageService.coverageOf(any(RoadmapNode.class))).thenReturn(readyCoverage(5L));
+        lenient().when(roadmapService.path(any(), any())).thenReturn(null);
+        lenient().when(roadmapService.findBySlug(any())).thenReturn(null);
+        lenient().when(roadmapService.nextRecommended(any())).thenReturn(null);
+    }
+
+    private org.example.dto.NodeCoverage readyCoverage(Long nodeId) {
+        return new org.example.dto.NodeCoverage(nodeId, "backend", "HTTP, DNS e redes", 7L,
+                "HTTP, DNS e redes", 100L, true, 8, 5, 2, "https://docs", true, true,
+                List.of(), ContentReadiness.STATUS_READY, 8, 5, 2);
     }
 
     private Question q() {
@@ -187,6 +200,8 @@ class StudyPlanServiceTest {
         plan.setStatus("ACTIVE");
         when(planRepository.findById(2L)).thenReturn(Optional.of(plan));
         when(roadmapService.progress("backend")).thenReturn(progress());
+        when(attemptRepository.countSinceAndTopic(any(), anyLong())).thenReturn(10L);
+        when(attemptRepository.countCorrectSinceAndTopic(any(), anyLong())).thenReturn(8L);
 
         savedTasks.clear();
         savedTasks.add(doneTask(plan, StudyPlanTask.TYPE_READ_CONTENT, 2, 100L));
@@ -319,8 +334,6 @@ class StudyPlanServiceTest {
         task.setProgressCount(2);
         task.setStatus(StudyPlanTask.STATUS_DONE);
         when(taskRepository.findById(50L)).thenReturn(Optional.of(task));
-        when(taskRepository.findByPlan_IdOrderByOrderIndexAscIdAsc(3L)).thenReturn(List.of(task));
-        when(roadmapService.nextRecommended("backend")).thenReturn(null);
 
         Map<String, Object> result = service.adjustTaskProgress(50L, 5);
 

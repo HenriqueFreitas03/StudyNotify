@@ -1,6 +1,7 @@
 package org.example.controller;
 
 import org.example.dto.RoadmapGraph;
+import org.example.dto.RoadmapPath;
 import org.example.dto.RoadmapProgress;
 import org.example.entity.Roadmap;
 import org.example.service.LinkCurationService;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -55,6 +57,12 @@ public class RoadmapController {
     @GetMapping("/{slug}/progress")
     public RoadmapProgress progress(@PathVariable("slug") String slug) {
         return service.progress(slug);
+    }
+
+    @GetMapping("/{slug}/path")
+    public RoadmapPath path(@PathVariable("slug") String slug,
+                            @RequestParam(name = "currentNodeId", required = false) Long currentNodeId) {
+        return service.path(slug, currentNodeId);
     }
 
     /**

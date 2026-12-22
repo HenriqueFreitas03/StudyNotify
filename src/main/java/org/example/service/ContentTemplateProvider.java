@@ -5,8 +5,10 @@ import org.springframework.stereotype.Component;
 import java.text.Normalizer;
 import java.util.HashMap;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * Fonte de conteudo usada pelo enriquecimento CCS.
@@ -178,6 +180,79 @@ public class ContentTemplateProvider {
 
     public boolean hasCuratedContent(String topicName) {
         return curatedFor(topicName) != null;
+    }
+
+    /** Acesso estatico ao catalogo curado, usado pelo preenchimento de nos (Etapa L1). */
+    public static boolean isCuratedTopic(String topicName) {
+        return curatedFor(topicName) != null;
+    }
+
+    /**
+     * Identifica se o corpo de uma secao CCS foi produzido pelo fallback generico
+     * (template com {@code %s}), em vez de conteudo curado ou escrito pelo usuario.
+     * A comparacao ignora acentos, caixa e espacos.
+     */
+    public static boolean isGenericSectionText(String section, String text) {
+        if (section == null || text == null) return false;
+        String normalized = collapse(text);
+        String template = GENERIC.get(section);
+        if (template == null) template = "Conteudo sobre %s.";
+        String pattern = "^" + Pattern.quote(collapse(template)).replace("%s", "\\E.*\\Q") + "$";
+        return Pattern.compile(pattern, Pattern.DOTALL).matcher(normalized).matches();
+    }
+
+    /**
+     * Verdadeiro quando ao menos uma secao CCS do resumo esta preenchida apenas
+     * com o fallback generico (ou o texto do resumo e vazio/marcador sem conteudo).
+     */
+    public static boolean hasGenericCcsSections(String content) {
+        if (content == null || content.isBlank()) return true;
+        Map<String, String> bodies = new LinkedHashMap<>();
+        String current = null;
+        StringBuilder body = new StringBuilder();
+        for (String line : content.split("\\r?\\n")) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith("## ")) {
+                if (current != null) bodies.put(current, body.toString().trim());
+                current = trimmed.substring(3).trim();
+                body.setLength(0);
+            } else if (current != null) {
+                body.append(line).append('\n');
+            }
+        }
+        if (current != null) bodies.put(current, body.toString().trim());
+        if (bodies.isEmpty()) return true;
+        for (Map.Entry<String, String> entry : bodies.entrySet()) {
+            String section = matchSection(entry.getKey());
+            if (section == null || entry.getValue().isBlank()
+                    || isGenericSectionText(section, entry.getValue())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String matchSection(String header) {
+        String normalized = normalizeKey(header);
+        for (String section : ContentCoverageService.CCS_SECTIONS) {
+            String target = normalizeKey(section);
+            if (normalized.equals(target) || normalized.startsWith(target + " ")
+                    || normalized.startsWith(target + ":")
+                    || normalized.startsWith(target + "/")
+                    || normalized.startsWith(target + " -")) {
+                return section;
+            }
+        }
+        return null;
+    }
+
+    private static String collapse(String value) {
+        String decomposed = Normalizer.normalize(value, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .trim()
+                .replaceAll("(?s)<!--.*?-->", "")
+                .replaceAll("\\s+", " ");
+        return decomposed;
     }
 
     private static Map<String, String> curatedFor(String topicName) {

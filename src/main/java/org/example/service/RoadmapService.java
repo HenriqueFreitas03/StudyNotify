@@ -1,6 +1,8 @@
 package org.example.service;
 
+import org.example.dto.NodeCoverage;
 import org.example.dto.RoadmapGraph;
+import org.example.dto.RoadmapPath;
 import org.example.dto.RoadmapProgress;
 import org.example.entity.Roadmap;
 import org.example.entity.RoadmapNode;
@@ -13,8 +15,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -30,13 +34,16 @@ public class RoadmapService {
     private final RoadmapRepository roadmapRepository;
     private final RoadmapNodeRepository nodeRepository;
     private final SummaryService summaryService;
+    private final ContentCoverageService coverageService;
 
     public RoadmapService(RoadmapRepository roadmapRepository,
                           RoadmapNodeRepository nodeRepository,
-                          SummaryService summaryService) {
+                          SummaryService summaryService,
+                          ContentCoverageService coverageService) {
         this.roadmapRepository = roadmapRepository;
         this.nodeRepository = nodeRepository;
         this.summaryService = summaryService;
+        this.coverageService = coverageService;
     }
 
     public List<Roadmap> findAll() {
@@ -107,9 +114,77 @@ public class RoadmapService {
     public RoadmapGraph.Node updateNodeStatus(Long id, String status) {
         RoadmapNode node = findNode(id);
         String normalized = normalizeStatus(status);
+        if (STATUS_DONE.equals(normalized) && !STATUS_DONE.equals(node.getStatus())) {
+            if (coverageService == null) {
+                throw new IllegalStateException("Verificacao de conteudo indisponivel");
+            }
+            NodeCoverage coverage = coverageService.coverageOf(node);
+            if (!coverage.isReady()) {
+                throw new IllegalArgumentException(
+                        "No em preparacao; nao e possivel concluir sem conteudo real. Faltam: "
+                                + String.join(", ", coverage.missing()));
+            }
+        }
         node.setStatus(normalized);
         node.setCompletedAt(STATUS_DONE.equals(normalized) ? LocalDateTime.now() : null);
         return toNode(nodeRepository.save(node));
+    }
+
+    /** Caminho ordenado da trilha com posicao atual, pre-requisitos e prontidao (Etapa L3). */
+    @Transactional(readOnly = true)
+    public RoadmapPath path(String slug, Long currentNodeId) {
+        Roadmap roadmap = findBySlug(slug);
+        Map<Long, String> sectionTitles = new java.util.HashMap<>();
+        for (RoadmapNode node : nodesOf(roadmap)) {
+            if (KIND_SECTION.equals(node.getKind())) {
+                sectionTitles.put(node.getId(), node.getTitle());
+            }
+        }
+        List<RoadmapNode> topics = topicsOf(roadmap);
+        Map<Long, NodeCoverage> byNode = new HashMap<>();
+        for (RoadmapNode node : topics) {
+            byNode.put(node.getId(), coverageService == null ? null : coverageService.coverageOf(node));
+        }
+        Long nextId = null;
+        for (RoadmapNode node : topics) {
+            boolean done = STATUS_DONE.equals(node.getStatus());
+            boolean blocked = node.getPrerequisite() != null
+                    && !STATUS_DONE.equals(node.getPrerequisite().getStatus());
+            NodeCoverage cov = byNode.get(node.getId());
+            if (!done && !blocked && cov != null && cov.isReady()) {
+                nextId = node.getId();
+                break;
+            }
+        }
+        List<RoadmapPath.Item> items = new ArrayList<>();
+        for (RoadmapNode node : topics) {
+            NodeCoverage cov = byNode.get(node.getId());
+            String contentStatus = cov == null ? ContentReadiness.STATUS_EMPTY : cov.contentStatus();
+            List<String> missing = cov == null ? List.of("cobertura indisponivel") : cov.missing();
+            boolean done = STATUS_DONE.equals(node.getStatus());
+            boolean blocked = node.getPrerequisite() != null
+                    && !STATUS_DONE.equals(node.getPrerequisite().getStatus());
+            String state;
+            if (done) state = "DONE";
+            else if (Objects.equals(currentNodeId, node.getId())) state = "CURRENT";
+            else if (blocked) state = "BLOCKED";
+            else if (cov == null || !cov.isReady()) state = "PREPARING";
+            else if (Objects.equals(nextId, node.getId())) state = "NEXT";
+            else state = "TODO";
+            items.add(new RoadmapPath.Item(
+                    node.getId(),
+                    node.getTitle(),
+                    node.getParent() == null ? null : sectionTitles.get(node.getParent().getId()),
+                    node.getOrderIndex(),
+                    node.getStatus(),
+                    node.getPrerequisite() == null ? null : node.getPrerequisite().getId(),
+                    contentStatus,
+                    missing,
+                    state,
+                    !done && !blocked
+            ));
+        }
+        return new RoadmapPath(roadmap.getSlug(), roadmap.getTitle(), currentNodeId, nextId, items);
     }
 
     @Transactional

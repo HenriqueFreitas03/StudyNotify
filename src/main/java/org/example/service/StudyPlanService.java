@@ -1,6 +1,8 @@
 package org.example.service;
 
+import org.example.dto.NodeCoverage;
 import org.example.dto.RoadmapGraph;
+import org.example.dto.RoadmapPath;
 import org.example.dto.RoadmapProgress;
 import org.example.entity.*;
 import org.example.repository.*;
@@ -38,6 +40,7 @@ public class StudyPlanService {
     private final StudyPlanTaskRepository taskRepository;
     private final ReadingProgressRepository readingProgressRepository;
     private final ExerciseCompletionRepository exerciseCompletionRepository;
+    private final ContentCoverageService coverageService;
 
     @org.springframework.beans.factory.annotation.Value("${studynotify.study-plan.min-quiz-score:70}")
     private int minQuizScore = 70;
@@ -58,7 +61,9 @@ public class StudyPlanService {
                             StudyPlanRepository planRepository,
                             StudyPlanTaskRepository taskRepository,
                             ReadingProgressRepository readingProgressRepository,
-                            ExerciseCompletionRepository exerciseCompletionRepository) {
+                            ExerciseCompletionRepository exerciseCompletionRepository,
+                            ContentCoverageService coverageService) {
+        this.coverageService = coverageService;
         this.roadmapService = roadmapService;
         this.goalService = goalService;
         this.sessionRepository = sessionRepository;
@@ -100,25 +105,31 @@ public class StudyPlanService {
                 }
             }
 
-            RoadmapNode node = resolvePlanNode(plan, effectiveSlug);
-            if (node != null && !Objects.equals(plan.getNodeId(), node.getId())) {
-                try {
-                    plan.setNodeId(node.getId());
-                    plan = planRepository.save(plan);
-                } catch (Exception e) {
-                    log.warn("Falha ao atualizar nodeId do plano {}: {}", plan.getId(), e.getMessage());
+            if (!"FINISHED".equals(plan.getStatus())) {
+                RoadmapNode resolved = resolvePlanNode(plan, effectiveSlug);
+                if (resolved != null && !Objects.equals(plan.getNodeId(), resolved.getId())) {
+                    try {
+                        plan.setNodeId(resolved.getId());
+                        plan = planRepository.save(plan);
+                    } catch (Exception e) {
+                        log.warn("Falha ao atualizar nodeId do plano {}: {}", plan.getId(), e.getMessage());
+                    }
                 }
             }
 
+            RoadmapNode node = plan.getNodeId() == null ? null : nodeRepository.findById(plan.getNodeId()).orElse(null);
             try {
                 ensureTasks(plan, node, goal);
             } catch (Exception e) {
                 log.warn("Falha ao criar tarefas do plano {}: {}", plan.getId(), e.getMessage(), e);
             }
             try {
-                refreshPlan(plan);
+                node = refreshPlan(plan);
             } catch (Exception e) {
                 log.warn("Falha ao atualizar progresso do plano {}: {}", plan.getId(), e.getMessage(), e);
+            }
+            if (!"FINISHED".equals(plan.getStatus())) {
+                node = advanceNodeIfDone(plan, node, goal, false);
             }
 
             return buildPayload(plan, node, goal, effectiveSlug);
@@ -176,23 +187,32 @@ public class StudyPlanService {
     public Map<String, Object> refresh(Long planId) {
         StudyPlan plan = planRepository.findById(planId)
                 .orElseThrow(() -> new IllegalArgumentException("StudyPlan not found: " + planId));
+        StudyGoal goal = goalService.get();
+        RoadmapNode node;
         try {
-            refreshPlan(plan);
+            node = refreshPlan(plan);
         } catch (Exception e) {
             log.warn("Falha ao atualizar plano {}: {}", planId, e.getMessage(), e);
+            node = plan.getNodeId() == null ? null : nodeRepository.findById(plan.getNodeId()).orElse(null);
         }
-        StudyGoal goal = goalService.get();
-        RoadmapNode node = plan.getNodeId() == null ? null : nodeRepository.findById(plan.getNodeId()).orElse(null);
+        if (!"FINISHED".equals(plan.getStatus())) {
+            node = advanceNodeIfDone(plan, node, goal, false);
+        }
         return buildPayload(plan, node, goal, plan.getRoadmapSlug());
     }
 
+    @Transactional
     public int refreshToday() {
         try {
             List<StudyPlan> plans = planRepository.findByPlanDate(LocalDate.now());
             int refreshed = 0;
+            StudyGoal goal = goalService.get();
             for (StudyPlan plan : plans) {
                 try {
-                    refreshPlan(plan);
+                    RoadmapNode node = refreshPlan(plan);
+                    if (!"FINISHED".equals(plan.getStatus())) {
+                        advanceNodeIfDone(plan, node, goal, false);
+                    }
                     refreshed++;
                 } catch (Exception e) {
                     log.warn("Falha ao atualizar plano do dia {} (id={}): {}", plan.getRoadmapSlug(), plan.getId(), e.getMessage(), e);
@@ -203,6 +223,81 @@ public class StudyPlanService {
             log.warn("Falha ao listar planos do dia para refresh: {}", e.getMessage(), e);
             return 0;
         }
+    }
+
+    /** Encerra o dia no ponto atual, sem concluir o proximo no (Etapa L2). */
+    @Transactional
+    public synchronized Map<String, Object> finishDay(String slug) {
+        StudyPlan plan = findTodayPlan(slug);
+        if ("FINISHED".equals(plan.getStatus())) {
+            return buildPayload(plan, currentNode(plan), goalService.get(), effectiveSlug(slug));
+        }
+        refreshPlan(plan);
+        plan.setStatus("FINISHED");
+        plan.setUpdatedAt(LocalDateTime.now());
+        plan = planRepository.save(plan);
+        return buildPayload(plan, currentNode(plan), goalService.get(), effectiveSlug(slug));
+    }
+
+    /** Continua no proximo no elegivel mesmo que a meta diaria ja tenha sido atingida. */
+    @Transactional
+    public synchronized Map<String, Object> continueDay(String slug) {
+        StudyPlan plan = findTodayPlan(slug);
+        String targetSlug = effectiveSlug(slug);
+        Long nextId = nextReadyNodeId(targetSlug);
+        if (nextId == null) {
+            throw new IllegalArgumentException("Trilha concluida ou sem nos prontos: nao ha proximo no disponivel.");
+        }
+        StudyGoal goal = goalService.get();
+        return selectNodeInternal(plan, nextId, goal, targetSlug);
+    }
+
+    /** Seleciona um no elegivel do roadmap para o plano do dia (validado em L2). */
+    @Transactional
+    public synchronized Map<String, Object> selectNode(String slug, Long nodeId) {
+        if (nodeId == null) throw new IllegalArgumentException("nodeId e obrigatorio");
+        StudyPlan plan = findTodayPlan(slug);
+        return selectNodeInternal(plan, nodeId, goalService.get(), effectiveSlug(slug));
+    }
+
+    private Map<String, Object> selectNodeInternal(StudyPlan plan, Long nodeId, StudyGoal goal,
+                                                   String targetSlug) {
+        RoadmapNode node = nodeRepository.findById(nodeId)
+                .orElseThrow(() -> new IllegalArgumentException("RoadmapNode not found: " + nodeId));
+        if (node.getRoadmap() == null || !targetSlug.equalsIgnoreCase(node.getRoadmap().getSlug())) {
+            throw new IllegalArgumentException("O no nao pertence a trilha selecionada.");
+        }
+        if (RoadmapService.STATUS_DONE.equals(node.getStatus())) {
+            throw new IllegalArgumentException("Este no ja foi concluido.");
+        }
+        if (node.getPrerequisite() != null && !RoadmapService.STATUS_DONE.equals(node.getPrerequisite().getStatus())) {
+            throw new IllegalArgumentException("Pre-requisito ainda nao concluido: " + node.getPrerequisite().getTitle());
+        }
+        // Nos em preparacao podem ser abertos para inspecao/curadoria, mas a conclusao
+        // permanece bloqueada pelo gate de conteudo real (Etapa L1).
+        plan.setNodeId(node.getId());
+        plan.setStatus("ACTIVE");
+        plan.setUpdatedAt(LocalDateTime.now());
+        plan = planRepository.save(plan);
+        ensureTasks(plan, node, goal);
+        node = refreshPlan(plan);
+        return buildPayload(plan, node, goal, targetSlug);
+    }
+
+    private StudyPlan findTodayPlan(String slug) {
+        String targetSlug = effectiveSlug(slug);
+        StudyPlan plan = planRepository.findFirstByPlanDateAndRoadmapSlugOrderByIdDesc(LocalDate.now(), targetSlug)
+                .orElseThrow(() -> new IllegalArgumentException("Plano do dia nao encontrado para " + targetSlug));
+        return plan;
+    }
+
+    private String effectiveSlug(String slug) {
+        String effective = (slug == null || slug.isBlank()) ? goalService.get().getRoadmapSlug() : slug.trim();
+        return (effective == null || effective.isBlank()) ? "backend" : effective;
+    }
+
+    private RoadmapNode currentNode(StudyPlan plan) {
+        return plan.getNodeId() == null ? null : nodeRepository.findById(plan.getNodeId()).orElse(null);
     }
 
     @Transactional
@@ -217,7 +312,10 @@ public class StudyPlanService {
         StudyPlan plan = task.getPlan();
         try {
             // Usa o mesmo recalculo do refresh para nao burlar o gate de acerto do quiz.
-            refreshPlan(plan);
+            RoadmapNode node = refreshPlan(plan);
+            if (!"FINISHED".equals(plan.getStatus())) {
+                advanceNodeIfDone(plan, node, goalService.get(), false);
+            }
         } catch (Exception e) {
             log.warn("Falha ao recalcular status do plano {} apos ajuste da tarefa {}: {}", plan.getId(), taskId, e.getMessage(), e);
         }
@@ -226,8 +324,21 @@ public class StudyPlanService {
 
     // ---------------- criacao de tarefas ----------------
 
+    private List<StudyPlanTask> tasksForNode(List<StudyPlanTask> all, StudyPlan plan) {
+        Long current = plan.getNodeId();
+        List<StudyPlanTask> result = new ArrayList<>();
+        for (StudyPlanTask t : all) {
+            Long nodeId = t.getNodeId();
+            if (nodeId == null || Objects.equals(nodeId, current) || current == null) {
+                result.add(t);
+            }
+        }
+        return result;
+    }
+
     private void ensureTasks(StudyPlan plan, RoadmapNode node, StudyGoal goal) {
-        List<StudyPlanTask> existing = taskRepository.findByPlan_IdOrderByOrderIndexAscIdAsc(plan.getId());
+        List<StudyPlanTask> all = taskRepository.findByPlan_IdOrderByOrderIndexAscIdAsc(plan.getId());
+        List<StudyPlanTask> existing = tasksForNode(all, plan);
         Set<String> present = new HashSet<>();
         for (StudyPlanTask t : existing) {
             if (t.getType() != null) present.add(t.getType());
@@ -245,25 +356,25 @@ public class StudyPlanService {
         Summary summary = resolveSummary(node);
         Long summaryId = summary == null ? null : safeId(summary::getId);
         Long topicId = topicIdOf(node, summary);
-        int order = existing.stream().mapToInt(StudyPlanTask::getOrderIndex).max().orElse(-1) + 1;
+        Long nodeId = node == null ? null : node.getId();
+        int order = all.stream().mapToInt(StudyPlanTask::getOrderIndex).max().orElse(-1) + 1;
 
         if (!present.contains(StudyPlanTask.TYPE_READ_CONTENT)) {
-            StudyPlanTask read = newTask(plan, StudyPlanTask.TYPE_READ_CONTENT, order++, goal.getDailyPages(), topicId);
+            StudyPlanTask read = newTask(plan, StudyPlanTask.TYPE_READ_CONTENT, order++, goal.getDailyPages(), topicId, nodeId);
             read.setSummaryId(summaryId);
-            if (summaryId == null) { read.setTargetCount(0); read.setStatus(StudyPlanTask.STATUS_DONE); }
             saveTask(read);
         }
         if (!present.contains(StudyPlanTask.TYPE_ANSWER_QUESTIONS)) {
             int availableQuestions = topicId == null ? 0 : nullSafe(questionRepository.findByTopicId(topicId)).size();
             StudyPlanTask questions = newTask(plan, StudyPlanTask.TYPE_ANSWER_QUESTIONS, order++,
-                    Math.min(goal.getDailyQuestions(), availableQuestions), topicId);
+                    Math.min(goal.getDailyQuestions(), availableQuestions), topicId, nodeId);
             questions.setMinScore(minQuizScore);
             saveTask(questions);
         }
         if (!present.contains(StudyPlanTask.TYPE_DO_EXERCISE)) {
             List<Exercise> exercises = topicId == null ? List.of() : nullSafe(exerciseRepository.findByTopicId(topicId));
             int exerciseTarget = Math.min(Math.min(goal.getDailyExercises(), dailyExerciseCap), exercises.size());
-            StudyPlanTask exercise = newTask(plan, StudyPlanTask.TYPE_DO_EXERCISE, order++, exerciseTarget, topicId);
+            StudyPlanTask exercise = newTask(plan, StudyPlanTask.TYPE_DO_EXERCISE, order++, exerciseTarget, topicId, nodeId);
             exercise.setExerciseId(exercises.isEmpty() ? null : exercises.get(0).getId());
             saveTask(exercise);
         }
@@ -272,11 +383,11 @@ public class StudyPlanService {
             try { due = topicId == null ? 0 : flashcardRepository.findDueByTopic(LocalDate.now(), topicId).size(); }
             catch (Exception e) { log.warn("Falha ao contar flashcards devidos (topicId={}): {}", topicId, e.getMessage()); }
             StudyPlanTask flashcards = newTask(plan, StudyPlanTask.TYPE_REVIEW_FLASHCARDS, order++,
-                    (int) Math.min(3, due), topicId);
+                    (int) Math.min(3, due), topicId, nodeId);
             saveTask(flashcards);
         }
         if (!present.contains(StudyPlanTask.TYPE_COMPLETE_NODE)) {
-            saveTask(newTask(plan, StudyPlanTask.TYPE_COMPLETE_NODE, order, 1, topicId));
+            saveTask(newTask(plan, StudyPlanTask.TYPE_COMPLETE_NODE, order, 1, topicId, nodeId));
         }
     }
 
@@ -290,15 +401,14 @@ public class StudyPlanService {
         }
     }
 
+    /** Target zero permanece PENDING: conteudo ausente nao pode virar tarefa concluida (L1). */
     private void saveTask(StudyPlanTask task) {
-        if (task.getTargetCount() <= 0) {
-            task.setProgressCount(0);
-            task.setStatus(StudyPlanTask.STATUS_DONE);
-        }
+        task.setProgressCount(0);
+        task.setStatus(StudyPlanTask.STATUS_PENDING);
         taskRepository.save(task);
     }
 
-    private StudyPlanTask newTask(StudyPlan plan, String type, int order, int target, Long topicId) {
+    private StudyPlanTask newTask(StudyPlan plan, String type, int order, int target, Long topicId, Long nodeId) {
         StudyPlanTask task = new StudyPlanTask();
         task.setPlan(plan);
         task.setType(type);
@@ -306,16 +416,19 @@ public class StudyPlanService {
         task.setProgressCount(0);
         task.setStatus(StudyPlanTask.STATUS_PENDING);
         task.setTopicId(topicId);
+        task.setNodeId(nodeId);
         task.setOrderIndex(order);
         return task;
     }
 
     // ---------------- progresso ----------------
 
-    private void refreshPlan(StudyPlan plan) {
-        List<StudyPlanTask> tasks = taskRepository.findByPlan_IdOrderByOrderIndexAscIdAsc(plan.getId());
-        RoadmapNode node = resolvePlanNode(plan, plan.getRoadmapSlug());
+    private RoadmapNode refreshPlan(StudyPlan plan) {
+        List<StudyPlanTask> allTasks = taskRepository.findByPlan_IdOrderByOrderIndexAscIdAsc(plan.getId());
+        List<StudyPlanTask> tasks = tasksForNode(allTasks, plan);
+        RoadmapNode node = plan.getNodeId() == null ? null : nodeRepository.findById(plan.getNodeId()).orElse(null);
         LocalDateTime todayStart = LocalDate.now().atStartOfDay();
+        boolean contentReady = isContentReady(node);
 
         for (StudyPlanTask task : tasks) {
             try {
@@ -326,7 +439,12 @@ public class StudyPlanService {
                     progress = 0;
                 }
                 task.setProgressCount(progress);
-                task.setStatus(statusFor(progress, target));
+                // 0 flashcards devidos com conteudo pronto nao bloqueia o no (criterio K2).
+                if (target <= 0 && StudyPlanTask.TYPE_REVIEW_FLASHCARDS.equals(task.getType()) && contentReady) {
+                    task.setStatus(StudyPlanTask.STATUS_DONE);
+                } else {
+                    task.setStatus(statusFor(progress, target));
+                }
                 taskRepository.save(task);
             } catch (Exception e) {
                 log.warn("Falha ao calcular progresso da tarefa {} (plan={}): {}", task.getId(), plan.getId(), e.getMessage());
@@ -343,7 +461,7 @@ public class StudyPlanService {
         boolean quizMet = tasks.stream()
                 .filter(t -> StudyPlanTask.TYPE_ANSWER_QUESTIONS.equals(t.getType()))
                 .allMatch(t -> quizAccuracyMet(t, todayStart));
-        if (node != null && ((othersDone && hasContentTasks && quizMet)
+        if (!tasks.isEmpty() && node != null && contentReady && ((othersDone && hasContentTasks && quizMet)
                 || RoadmapService.STATUS_DONE.equals(node.getStatus()))) {
             try {
                 if (!RoadmapService.STATUS_DONE.equals(node.getStatus())) {
@@ -363,7 +481,98 @@ public class StudyPlanService {
             }
         }
 
-        updatePlanStatus(plan, tasks, node);
+        updatePlanStatus(plan, tasks, node, contentReady);
+        return node;
+    }
+
+    private boolean isContentReady(RoadmapNode node) {
+        if (node == null || coverageService == null) return false;
+        try {
+            return coverageService.coverageOf(node).isReady();
+        } catch (Exception e) {
+            log.warn("Falha ao avaliar prontidao de conteudo do no {}: {}", node.getId(), e.getMessage());
+            return false;
+        }
+    }
+
+    /** Avanca o plano do dia ao proximo no elegivel quando o no atual foi concluido (L2). */
+    private RoadmapNode advanceNodeIfDone(StudyPlan plan, RoadmapNode node, StudyGoal goal, boolean force) {
+        if (node == null || !RoadmapService.STATUS_DONE.equals(node.getStatus())) return node;
+        if (!force && dailyGoalMet(goal)) {
+            if (!"DONE".equals(plan.getStatus())) {
+                plan.setStatus("DONE");
+                plan.setUpdatedAt(LocalDateTime.now());
+                planRepository.save(plan);
+            }
+            return node;
+        }
+        Long nextId = nextReadyNodeId(plan.getRoadmapSlug());
+        if (nextId == null) {
+            if (!"DONE".equals(plan.getStatus())) {
+                plan.setStatus("DONE");
+                plan.setUpdatedAt(LocalDateTime.now());
+                planRepository.save(plan);
+            }
+            return node;
+        }
+        RoadmapNode next = nodeRepository.findById(nextId).orElse(null);
+        if (next == null || RoadmapService.STATUS_DONE.equals(next.getStatus())) return node;
+        plan.setNodeId(next.getId());
+        plan.setStatus("ACTIVE");
+        plan.setUpdatedAt(LocalDateTime.now());
+        plan = planRepository.save(plan);
+        ensureTasks(plan, next, goal);
+        return refreshPlan(plan);
+    }
+
+    /** Proximo no elegivel com conteudo real, conforme o caminho visual da trilha. */
+    private Long nextReadyNodeId(String slug) {
+        try {
+            RoadmapPath path = roadmapService.path(slug, null);
+            if (path != null) return path.nextNodeId();
+        } catch (Exception e) {
+            log.warn("Falha ao calcular o proximo no pronto da trilha {}: {}", slug, e.getMessage());
+        }
+        try {
+            RoadmapGraph.Node recommended = roadmapService.nextRecommended(slug);
+            return recommended == null ? null : recommended.id();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Meta diaria: minutos de foco, questoes e paginas precisam todos ser atingidos. */
+    private boolean dailyGoalMet(StudyGoal goal) {
+        try {
+            LocalDateTime dayStart = LocalDate.now().atStartOfDay();
+            int focus = nullSafeInt(sessionRepository.totalFocusMinutesSince(StudySession.Type.FOCUS, dayStart));
+            long questions = attemptRepository.countSince(dayStart);
+            int pages = pagesToday();
+            boolean minutesOk = goal.getDailyMinutes() <= 0 || focus >= goal.getDailyMinutes();
+            boolean questionsOk = goal.getDailyQuestions() <= 0 || questions >= goal.getDailyQuestions();
+            boolean pagesOk = goal.getDailyPages() <= 0 || pages >= goal.getDailyPages();
+            return focus > 0 && minutesOk && questionsOk && pagesOk;
+        } catch (Exception e) {
+            log.warn("Falha ao avaliar meta diaria: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    private int pagesToday() {
+        int maxPage = 0;
+        for (ReadingProgress rp : nullSafe(readingProgressRepository.findAll())) {
+            if (rp.getUpdatedAt() != null && !rp.getUpdatedAt().toLocalDate().equals(LocalDate.now())) continue;
+            if (ReadingProgress.STATUS_DONE.equals(rp.getStatus())) {
+                maxPage = Math.max(maxPage, Math.max(1, rp.getTotalPages()));
+            } else {
+                maxPage = Math.max(maxPage, rp.getCurrentPage());
+            }
+        }
+        return maxPage;
+    }
+
+    private static int nullSafeInt(Integer value) {
+        return value == null ? 0 : value;
     }
 
     private int sourceProgress(StudyPlanTask task, RoadmapNode node, LocalDateTime dayStart) {
@@ -403,8 +612,8 @@ public class StudyPlanService {
     }
 
     private boolean quizAccuracyMet(StudyPlanTask task, LocalDateTime dayStart) {
-        int required = task.getMinScore();
-        if (required <= 0 || task.getTargetCount() <= 0) return true;
+        if (task.getTargetCount() <= 0) return false;
+        int required = task.getMinScore() > 0 ? task.getMinScore() : minQuizScore;
         long attempts = task.getTopicId() == null
                 ? attemptRepository.countSince(dayStart)
                 : attemptRepository.countSinceAndTopic(dayStart, task.getTopicId());
@@ -419,13 +628,17 @@ public class StudyPlanService {
         return percent >= required;
     }
 
-    private void updatePlanStatus(StudyPlan plan, List<StudyPlanTask> tasks, RoadmapNode node) {
+    private void updatePlanStatus(StudyPlan plan, List<StudyPlanTask> tasks, RoadmapNode node, boolean contentReady) {
+        if ("FINISHED".equals(plan.getStatus())) {
+            plan.setUpdatedAt(LocalDateTime.now());
+            planRepository.save(plan);
+            return;
+        }
         boolean anyProgress = tasks.stream().anyMatch(t -> t.getProgressCount() > 0);
         boolean allDone = !tasks.isEmpty() && tasks.stream()
                 .allMatch(t -> StudyPlanTask.STATUS_DONE.equals(t.getStatus()));
 
-        // Gate de conclusao: acerto minimo do quiz e presenca de tarefas de conteudo.
-        // No ja DONE (de dia anterior) nao e reavaliado.
+        // Gate de conclusao: conteudo real + acerto minimo do quiz + tarefas com meta.
         LocalDateTime dayStart = LocalDate.now().atStartOfDay();
         boolean quizMet = tasks.stream()
                 .filter(t -> StudyPlanTask.TYPE_ANSWER_QUESTIONS.equals(t.getType()))
@@ -433,16 +646,18 @@ public class StudyPlanService {
         boolean hasContentTasks = tasks.stream()
                 .anyMatch(t -> !StudyPlanTask.TYPE_COMPLETE_NODE.equals(t.getType()) && t.getTargetCount() > 0);
         boolean nodeAlreadyDone = node != null && RoadmapService.STATUS_DONE.equals(node.getStatus());
-        boolean gateSatisfied = nodeAlreadyDone || node == null || (quizMet && hasContentTasks);
+        boolean gateSatisfied = nodeAlreadyDone || (node != null && contentReady && quizMet && hasContentTasks);
 
         // nunca rebaixa no ja DONE; auto-conclusao idempotente
-        if (allDone && gateSatisfied && node != null && !nodeAlreadyDone) {
+        if (allDone && contentReady && gateSatisfied && node != null && !nodeAlreadyDone) {
             node.setStatus(RoadmapService.STATUS_DONE);
             node.setCompletedAt(LocalDateTime.now());
             nodeRepository.save(node);
         }
 
-        if (allDone && gateSatisfied) {
+        if (nodeAlreadyDone && dailyGoalMet(goalService.get())) {
+            plan.setStatus("DONE");
+        } else if (allDone && gateSatisfied) {
             plan.setStatus("DONE");
         } else if (anyProgress) {
             plan.setStatus("ACTIVE");
@@ -454,7 +669,7 @@ public class StudyPlanService {
     }
 
     private static String statusFor(int progress, int target) {
-        if (target <= 0) return StudyPlanTask.STATUS_DONE;
+        if (target <= 0) return StudyPlanTask.STATUS_PENDING;
         if (progress >= target) return StudyPlanTask.STATUS_DONE;
         if (progress > 0) return StudyPlanTask.STATUS_IN_PROGRESS;
         return StudyPlanTask.STATUS_PENDING;
@@ -468,9 +683,9 @@ public class StudyPlanService {
             if (node != null) return node;
         }
         try {
-            RoadmapGraph.Node next = roadmapService.nextRecommended(slug);
-            if (next != null && next.id() != null) {
-                return nodeRepository.findById(next.id()).orElse(null);
+            Long nextId = nextReadyNodeId(slug);
+            if (nextId != null) {
+                return nodeRepository.findById(nextId).orElse(null);
             }
         } catch (Exception ignored) {
             // trilha inexistente/vazia: plano continua sem no
@@ -532,7 +747,8 @@ public class StudyPlanService {
         List<Map<String, Object>> flashcards = pickFlashcards(topicId, 5);
         List<Map<String, Object>> exercises = pickExercises(topicId, Math.max(1, goal.getDailyExercises()));
 
-        List<StudyPlanTask> tasks = taskRepository.findByPlan_IdOrderByOrderIndexAscIdAsc(plan.getId());
+        List<StudyPlanTask> allTasks = taskRepository.findByPlan_IdOrderByOrderIndexAscIdAsc(plan.getId());
+        List<StudyPlanTask> tasks = tasksForNode(allTasks, plan);
         List<Map<String, Object>> taskMaps = tasks.stream().map(this::taskToMap).collect(Collectors.toList());
 
         int done = (int) tasks.stream()
@@ -571,6 +787,55 @@ public class StudyPlanService {
         result.put("criteria", buildCriteria(tasks, topicId));
         result.put("pack", buildPack(node, topicId, summary, exercises));
         result.put("stats", buildStats(slug, roadmapProgress));
+        result.put("completedToday", completedToday(plan));
+        result.put("dayStatus", dayStatus(plan, node, goal));
+        result.put("goalMetToday", dailyGoalMet(goal));
+        result.put("trailComplete", isTrailComplete(slug, node));
+        RoadmapPath path = null;
+        try {
+            path = roadmapService.path(slug, node == null ? null : node.getId());
+        } catch (Exception e) {
+            log.warn("Falha ao calcular caminho visual da trilha {}: {}", slug, e.getMessage());
+        }
+        result.put("roadmapPath", path);
+        return result;
+    }
+
+    private String dayStatus(StudyPlan plan, RoadmapNode node, StudyGoal goal) {
+        if ("FINISHED".equals(plan.getStatus())) return "FINISHED";
+        boolean nodeDone = node != null && RoadmapService.STATUS_DONE.equals(node.getStatus());
+        boolean hasNext = nextReadyNodeId(plan.getRoadmapSlug()) != null;
+        if (nodeDone) return hasNext ? "GOAL_MET" : "TRAIL_COMPLETE";
+        boolean completedSomethingToday = !completedToday(plan).isEmpty();
+        if (completedSomethingToday) return "ADVANCED";
+        return "ACTIVE";
+    }
+
+    private boolean isTrailComplete(String slug, RoadmapNode node) {
+        boolean nodeDone = node != null && RoadmapService.STATUS_DONE.equals(node.getStatus());
+        return nodeDone && nextReadyNodeId(slug) == null;
+    }
+
+    private List<Map<String, Object>> completedToday(StudyPlan plan) {
+        LocalDateTime dayStart = LocalDate.now().atStartOfDay();
+        List<Map<String, Object>> result = new ArrayList<>();
+        try {
+            org.example.entity.Roadmap roadmap = roadmapService.findBySlug(plan.getRoadmapSlug());
+            if (roadmap == null || roadmap.getId() == null) return result;
+            List<RoadmapNode> nodes = nodeRepository.findByRoadmap_IdOrderByLevelAscOrderIndexAscIdAsc(roadmap.getId());
+            for (RoadmapNode n : nodes) {
+                if (!RoadmapService.STATUS_DONE.equals(n.getStatus())
+                        || n.getCompletedAt() == null || n.getCompletedAt().isBefore(dayStart)) continue;
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("id", n.getId());
+                item.put("title", n.getTitle());
+                item.put("status", n.getStatus());
+                item.put("completedAt", n.getCompletedAt().toString());
+                result.add(item);
+            }
+        } catch (Exception e) {
+            log.warn("Falha ao listar nos concluidos hoje: {}", e.getMessage());
+        }
         return result;
     }
 
@@ -603,8 +868,18 @@ public class StudyPlanService {
         m.put("nodeId", node == null ? null : node.getId());
         m.put("topicId", topicId);
         m.put("summaryId", summary == null ? null : safeId(summary::getId));
-        m.put("summaryComplete", summary != null && ContentCoverageService.isComplete(summary.getContent()));
+        m.put("summaryComplete", ContentReadiness.isRealSummary(summary));
         m.put("docsUrl", node == null ? null : safeStr(node::getDocsUrl));
+        NodeCoverage cov = null;
+        try {
+            if (coverageService != null && node != null) cov = coverageService.coverageOf(node);
+        } catch (Exception e) {
+            log.warn("Falha ao obter cobertura do pacote do no {}: {}", node.getId(), e.getMessage());
+        }
+        String contentStatus = cov == null ? ContentReadiness.STATUS_EMPTY : cov.contentStatus();
+        m.put("contentStatus", contentStatus);
+        m.put("contentMissing", cov == null ? List.of("resumo CCS real", "questoes reais", "flashcards reais", "exercicios reais", "docsUrl") : cov.missing());
+        m.put("ready", ContentReadiness.STATUS_READY.equals(contentStatus));
         int questions = topicId == null ? 0 : nullSafe(questionRepository.findByTopicId(topicId)).size();
         int flashcards = 0;
         int due = 0;
@@ -638,6 +913,7 @@ public class StudyPlanService {
         m.put("summaryId", t.getSummaryId());
         m.put("exerciseId", t.getExerciseId());
         m.put("topicId", t.getTopicId());
+        m.put("nodeId", t.getNodeId());
         m.put("minScore", t.getMinScore());
         m.put("orderIndex", t.getOrderIndex());
         return m;

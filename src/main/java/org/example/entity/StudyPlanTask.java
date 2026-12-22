@@ -57,6 +57,10 @@ public class StudyPlanTask {
     @Column(name = "topic_id")
     private Long topicId;
 
+    /** No do roadmap a que esta tarefa pertence (Etapa L2; null = plano legado). */
+    @Column(name = "node_id")
+    private Long nodeId;
+
     /** Nota minima (%) exigida em ANSWER_QUESTIONS; 0 = sem bloqueio por acerto. */
     @Column(name = "min_score")
     private int minScore = 0;
@@ -82,6 +86,8 @@ public class StudyPlanTask {
     public void setExerciseId(Long exerciseId) { this.exerciseId = exerciseId; }
     public Long getTopicId() { return topicId; }
     public void setTopicId(Long topicId) { this.topicId = topicId; }
+    public Long getNodeId() { return nodeId; }
+    public void setNodeId(Long nodeId) { this.nodeId = nodeId; }
     public int getMinScore() { return minScore; }
     public void setMinScore(int minScore) { this.minScore = minScore; }
     public int getOrderIndex() { return orderIndex; }

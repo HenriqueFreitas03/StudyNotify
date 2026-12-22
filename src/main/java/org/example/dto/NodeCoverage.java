@@ -19,6 +19,13 @@ public record NodeCoverage(
         String docsUrl,
         boolean hasDocsUrl,
         boolean complete,
-        List<String> missing
+        List<String> missing,
+        String contentStatus,
+        long realQuestions,
+        long realFlashcards,
+        long realExercises
 ) {
+    public boolean isReady() {
+        return "READY".equals(contentStatus);
+    }
 }

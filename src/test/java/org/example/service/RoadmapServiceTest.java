@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -37,6 +38,8 @@ class RoadmapServiceTest {
 
     @Mock
     private SummaryService summaryService;
+    @Mock
+    private ContentCoverageService coverageService;
 
     @InjectMocks
     private RoadmapService service;
@@ -144,6 +147,7 @@ class RoadmapServiceTest {
     @Test
     void updateNodeStatus_setsCompletedAtForDone() {
         when(nodeRepository.findById(12L)).thenReturn(Optional.of(nextTopic));
+        when(coverageService.coverageOf(nextTopic)).thenReturn(readyCoverage(12L));
         when(nodeRepository.save(any(RoadmapNode.class))).thenAnswer(i -> i.getArgument(0));
 
         RoadmapGraph.Node updated = service.updateNodeStatus(12L, "done");
@@ -154,6 +158,25 @@ class RoadmapServiceTest {
         when(nodeRepository.findById(12L)).thenReturn(Optional.of(nextTopic));
         RoadmapGraph.Node reopened = service.updateNodeStatus(12L, "TODO");
         assertNull(reopened.completedAt());
+    }
+
+    @Test
+    void updateNodeStatus_blocksDoneWhenContentIsGeneric() {
+        when(nodeRepository.findById(12L)).thenReturn(Optional.of(nextTopic));
+        when(coverageService.coverageOf(nextTopic)).thenReturn(new org.example.dto.NodeCoverage(
+                12L, "backend", nextTopic.getTitle(), null, null, null, false,
+                8, 5, 2, "https://docs", true, false,
+                List.of("resumo CCS real"), ContentReadiness.STATUS_GENERIC, 0, 0, 0));
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> service.updateNodeStatus(12L, "DONE"));
+        assertTrue(error.getMessage().contains("em preparacao"));
+    }
+
+    private org.example.dto.NodeCoverage readyCoverage(Long id) {
+        return new org.example.dto.NodeCoverage(id, "backend", "topico", null, null, null, true,
+                8, 5, 2, "https://docs", true, true, List.of(),
+                ContentReadiness.STATUS_READY, 8, 5, 2);
     }
 
     @Test

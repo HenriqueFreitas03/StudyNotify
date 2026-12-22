@@ -130,8 +130,33 @@ class ContentCoverageServiceTest {
     }
 
     private String ccsContent() {
-        return "## Visao geral\n\n## Conceitos-chave\n\n## Funcionamento interno\n\n## Exemplo pratico\n\n"
-                + "## Boas praticas\n\n## Erros comuns\n\n## Pontos-chave de revisao\n\n## Referencias\n";
+        return "## Visao geral\n\nResumo real do tema com contexto e motivacao.\n\n"
+                + "## Conceitos-chave\n\n- Conceito A: definicao objetiva.\n- Conceito B: definicao objetiva.\n\n"
+                + "## Funcionamento interno\n\nFluxo detalhado passo a passo do mecanismo.\n\n"
+                + "## Exemplo pratico\n\n```java\nint exemplo = 1;\n```\n\n"
+                + "## Boas praticas\n\nValidar entradas, medir antes de otimizar e testar falhas.\n\n"
+                + "## Erros comuns\n\nConfundir requisitos com implementacao e ignorar observabilidade.\n\n"
+                + "## Pontos-chave de revisao\n\n- Explicar o fluxo com suas palavras.\n\n"
+                + "## Referencias\n\nDocumentacao oficial do projeto.\n";
+    }
+
+    private Question realQuestion() {
+        Question q = new Question();
+        q.setText("Qual alternativa descreve o comportamento correto?");
+        return q;
+    }
+
+    private Flashcard realFlashcard() {
+        Flashcard f = new Flashcard();
+        f.setFront("O que e o conceito?");
+        f.setBack("Definicao real.");
+        return f;
+    }
+
+    private org.example.entity.Exercise realExercise() {
+        org.example.entity.Exercise e = new org.example.entity.Exercise();
+        e.setTitle("Exercicio pratico de aplicacao");
+        return e;
     }
 
     private RoadmapNode nodeWith(Topic topic, Summary summary) {
@@ -160,9 +185,9 @@ class ContentCoverageServiceTest {
         summary.setContent(ccsContent());
         summary.setTopic(topic);
 
-        when(questionService.findAll(1L, null)).thenReturn(Collections.nCopies(5, new Question()));
-        when(flashcardService.findAll(1L)).thenReturn(Collections.nCopies(3, new Flashcard()));
-        when(exerciseService.findAll(1L, null)).thenReturn(Collections.nCopies(1, new org.example.entity.Exercise()));
+        when(questionService.findAll(1L, null)).thenReturn(Collections.nCopies(5, realQuestion()));
+        when(flashcardService.findAll(1L)).thenReturn(Collections.nCopies(3, realFlashcard()));
+        when(exerciseService.findAll(1L, null)).thenReturn(Collections.nCopies(1, realExercise()));
 
         NodeCoverage coverage = nodeService.coverageOf(nodeWith(topic, summary));
         assertTrue(coverage.complete());
@@ -179,16 +204,16 @@ class ContentCoverageServiceTest {
         summary.setTitle("HTTP");
         summary.setContent("texto curto");
 
-        when(questionService.findAll(1L, null)).thenReturn(Collections.nCopies(2, new Question()));
+        when(questionService.findAll(1L, null)).thenReturn(Collections.nCopies(2, realQuestion()));
         when(flashcardService.findAll(1L)).thenReturn(Collections.emptyList());
         when(exerciseService.findAll(1L, null)).thenReturn(Collections.emptyList());
 
         NodeCoverage coverage = nodeService.coverageOf(nodeWith(topic, summary));
         assertFalse(coverage.complete());
-        assertTrue(coverage.missing().contains("resumo CCS"));
-        assertTrue(coverage.missing().contains("questoes<5"));
-        assertTrue(coverage.missing().contains("flashcards<3"));
-        assertTrue(coverage.missing().contains("exercicios<1"));
+        assertTrue(coverage.missing().contains("resumo CCS real"));
+        assertTrue(coverage.missing().contains("questoes reais<5"));
+        assertTrue(coverage.missing().contains("flashcards reais<3"));
+        assertTrue(coverage.missing().contains("exercicios reais<1"));
     }
 
     @Test
@@ -202,9 +227,9 @@ class ContentCoverageServiceTest {
         summary.setContent(ccsContent());
         summary.setTopic(topic);
 
-        when(questionService.findAll(1L, null)).thenReturn(Collections.nCopies(5, new Question()));
-        when(flashcardService.findAll(1L)).thenReturn(Collections.nCopies(3, new Flashcard()));
-        when(exerciseService.findAll(1L, null)).thenReturn(Collections.nCopies(1, new org.example.entity.Exercise()));
+        when(questionService.findAll(1L, null)).thenReturn(Collections.nCopies(5, realQuestion()));
+        when(flashcardService.findAll(1L)).thenReturn(Collections.nCopies(3, realFlashcard()));
+        when(exerciseService.findAll(1L, null)).thenReturn(Collections.nCopies(1, realExercise()));
 
         RoadmapNode node = nodeWith(topic, summary);
         node.setDocsUrl(null);
@@ -212,6 +237,52 @@ class ContentCoverageServiceTest {
         assertFalse(coverage.complete());
         assertFalse(coverage.hasDocsUrl());
         assertTrue(coverage.missing().contains("docsUrl"));
+    }
+
+    @Test
+    void nodeCoverage_genericItemsAreNotCountedAsReady() {
+        Topic topic = new Topic();
+        topic.setId(1L);
+        topic.setName("HTTP");
+        Summary summary = new Summary();
+        summary.setId(2L);
+        summary.setTitle("HTTP");
+        summary.setTopic(topic);
+        String genericBody = "## Visao geral\n\nVisao geral do tema HTTP: conceitos fundamentais, motivacao e onde aplicar no dia a dia.\n\n"
+                + "## Conceitos-chave\n\nPrincipais conceitos, definicoes e terminologia essencial de HTTP.\n\n"
+                + "## Funcionamento interno\n\nComo HTTP funciona internamente: fluxos, estruturas e mecanismos relevantes.\n\n"
+                + "## Exemplo pratico\n\nExemplo pratico minimo de HTTP (codigo, SQL ou configuracao) para consolidar o aprendizado.\n\n"
+                + "## Boas praticas\n\nBoas praticas recomendadas ao trabalhar com HTTP em projetos reais.\n\n"
+                + "## Erros comuns\n\nErros comuns e trade-offs ao usar HTTP; como evita-los.\n\n"
+                + "## Pontos-chave de revisao\n\nChecklist de revisao para HTTP: o que voce deve saber de cor.\n\n"
+                + "## Referencias\n\nReferencias oficiais e materiais de aprofundamento sobre HTTP.\n";
+        summary.setContent(genericBody);
+        Question genericQ = realQuestion();
+        genericQ.setTags(List.of("seed", "generico"));
+        Flashcard genericF = realFlashcard();
+        genericF.setTags(List.of("seed", "generico"));
+        org.example.entity.Exercise genericE = realExercise();
+        genericE.setTags(List.of("seed", "generico"));
+
+        when(questionService.findAll(1L, null)).thenReturn(Collections.nCopies(8, genericQ));
+        when(flashcardService.findAll(1L)).thenReturn(Collections.nCopies(5, genericF));
+        when(exerciseService.findAll(1L, null)).thenReturn(Collections.nCopies(2, genericE));
+
+        NodeCoverage coverage = nodeService.coverageOf(nodeWith(topic, summary));
+        assertFalse(coverage.complete());
+        assertFalse(coverage.summaryComplete());
+        assertEquals(ContentReadiness.STATUS_GENERIC, coverage.contentStatus());
+        assertEquals(0, coverage.realQuestions());
+        assertEquals(0, coverage.realFlashcards());
+        assertEquals(0, coverage.realExercises());
+        assertFalse(coverage.missing().isEmpty());
+    }
+
+    @Test
+    void isRealSummaryContent_rejectsGenericAndEmptyBodies() {
+        assertFalse(ContentReadiness.isRealSummaryContent(ccsContent().replace("Resumo real do tema com contexto e motivacao.", "")));
+        assertFalse(ContentReadiness.isRealSummaryContent("## Visao geral\n\nVisao geral do tema X: conceitos fundamentais, motivacao e onde aplicar no dia a dia."));
+        assertTrue(ContentReadiness.isRealSummaryContent(ccsContent()));
     }
 
     private RoadmapNode nodeWithSlug(Topic topic, Summary summary, long id, String slug) {
@@ -222,9 +293,9 @@ class ContentCoverageServiceTest {
     }
 
     private void mockCompleteCounts(long topicId) {
-        when(questionService.findAll(topicId, null)).thenReturn(Collections.nCopies(5, new Question()));
-        when(flashcardService.findAll(topicId)).thenReturn(Collections.nCopies(3, new Flashcard()));
-        when(exerciseService.findAll(topicId, null)).thenReturn(Collections.nCopies(1, new org.example.entity.Exercise()));
+        when(questionService.findAll(topicId, null)).thenReturn(Collections.nCopies(5, realQuestion()));
+        when(flashcardService.findAll(topicId)).thenReturn(Collections.nCopies(3, realFlashcard()));
+        when(exerciseService.findAll(topicId, null)).thenReturn(Collections.nCopies(1, realExercise()));
     }
 
     @Test

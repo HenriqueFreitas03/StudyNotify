@@ -4,6 +4,7 @@ import org.example.dto.ContentCoverage;
 import org.example.dto.NodeCoverage;
 import org.example.dto.SummaryCompleteness;
 import org.example.entity.Flashcard;
+import org.example.entity.Question;
 import org.example.entity.RoadmapNode;
 import org.example.entity.Summary;
 import org.example.entity.Topic;
@@ -35,7 +36,6 @@ public class ContentCoverageService {
     private final RoadmapNodeRepository nodeRepository;
     private final ContentEnrichmentService enrichmentService;
     private final CuratedContentSeedService curatedContentSeedService;
-    private final ContentSeedWriter writer;
 
     @Value("${studynotify.content.min-questions:15}")
     private int minQuestions = 15;
@@ -96,7 +96,6 @@ public class ContentCoverageService {
         this.nodeRepository = nodeRepository;
         this.enrichmentService = enrichmentService;
         this.curatedContentSeedService = curatedContentSeedService;
-        this.writer = writer;
     }
 
     public List<ContentCoverage> coverage() {
@@ -167,27 +166,29 @@ public class ContentCoverageService {
         Summary summary = resolveSummary(node);
         Topic topic = resolveTopic(node, summary);
         Long topicId = topic == null ? null : topic.getId();
-        long q = topicId == null ? 0 : nullSafe(questionService.findAll(topicId, null)).size();
-        long f = topicId == null ? 0 : nullSafe(flashcardService.findAll(topicId)).size();
-        long e = topicId == null || exerciseService == null ? 0 : nullSafe(exerciseService.findAll(topicId, null)).size();
-        boolean summaryComplete = summary != null && isComplete(summary.getContent());
+        List<Question> questions = topicId == null ? List.of() : nullSafe(questionService.findAll(topicId, null));
+        List<Flashcard> flashcards = topicId == null ? List.of() : nullSafe(flashcardService.findAll(topicId));
+        List<org.example.entity.Exercise> exercises = topicId == null || exerciseService == null
+                ? List.of() : nullSafe(exerciseService.findAll(topicId, null));
+        long q = questions.size();
+        long f = flashcards.size();
+        long e = exercises.size();
+        long realQ = questions.stream().filter(ContentReadiness::isRealQuestion).count();
+        long realF = flashcards.stream().filter(ContentReadiness::isRealFlashcard).count();
+        long realE = exercises.stream().filter(ContentReadiness::isRealExercise).count();
+        boolean summaryReal = ContentReadiness.isRealSummary(summary);
         String docsUrl = node.getDocsUrl();
         boolean hasDocsUrl = docsUrl != null && !docsUrl.isBlank();
 
-        List<String> missing = new ArrayList<>();
-        if (summary == null) missing.add("resumo");
-        else if (!summaryComplete) missing.add("resumo CCS");
-        if (q < nodeMinQuestions) missing.add("questoes<" + nodeMinQuestions);
-        if (f < nodeMinFlashcards) missing.add("flashcards<" + nodeMinFlashcards);
-        if (e < nodeMinExercises) missing.add("exercicios<" + nodeMinExercises);
-        if (!hasDocsUrl) missing.add("docsUrl");
-
-        boolean complete = missing.isEmpty();
+        List<String> missing = ContentReadiness.missing(summaryReal, realQ, realF, realE, hasDocsUrl,
+                nodeMinQuestions, nodeMinFlashcards, nodeMinExercises);
+        String contentStatus = ContentReadiness.status(summaryReal, realQ, realF, realE, hasDocsUrl, missing);
+        boolean complete = ContentReadiness.STATUS_READY.equals(contentStatus);
         return new NodeCoverage(node.getId(),
                 node.getRoadmap() == null ? null : node.getRoadmap().getSlug(),
                 node.getTitle(), topicId, topic == null ? null : topic.getName(),
-                summary == null ? null : summary.getId(), summaryComplete, q, f, e,
-                docsUrl, hasDocsUrl, complete, missing);
+                summary == null ? null : summary.getId(), summaryReal, q, f, e,
+                docsUrl, hasDocsUrl, complete, missing, contentStatus, realQ, realF, realE);
     }
 
     @Transactional(readOnly = true)
@@ -210,9 +211,11 @@ public class ContentCoverageService {
         List<Map<String, Object>> report = new ArrayList<>();
         for (Map.Entry<String, List<NodeCoverage>> entry : byRoadmap.entrySet()) {
             List<NodeCoverage> items = entry.getValue();
-            long complete = items.stream().filter(NodeCoverage::complete).count();
+            long complete = items.stream().filter(NodeCoverage::isReady).count();
+            long generic = items.stream().filter(c -> ContentReadiness.STATUS_GENERIC.equals(c.contentStatus())).count();
+            long empty = items.stream().filter(c -> ContentReadiness.STATUS_EMPTY.equals(c.contentStatus())).count();
             long missingSummary = items.stream().filter(c -> c.summaryId() == null).count();
-            long missingCcs = items.stream().filter(c -> c.summaryId() != null && !c.summaryComplete()).count();
+            long missingCcs = items.stream().filter(c -> !c.summaryComplete()).count();
             long missingQuestions = items.stream().filter(c -> c.questions() < nodeMinQuestions).count();
             long missingFlashcards = items.stream().filter(c -> c.flashcards() < nodeMinFlashcards).count();
             long missingExercises = items.stream().filter(c -> c.exercises() < nodeMinExercises).count();
@@ -222,6 +225,8 @@ public class ContentCoverageService {
             row.put("nodesTotal", items.size());
             row.put("nodesComplete", complete);
             row.put("nodesIncomplete", items.size() - complete);
+            row.put("nodesGeneric", generic);
+            row.put("nodesEmpty", empty);
             row.put("percentComplete", items.isEmpty() ? 0.0 : Math.round(complete * 10000.0 / items.size()) / 100.0);
             row.put("missingSummary", missingSummary);
             row.put("missingCcs", missingCcs);
@@ -238,10 +243,11 @@ public class ContentCoverageService {
         return report;
     }
     /**
-     * Preenche conteudo faltante de todos os nos (idempotente): garante topico e
-     * resumo vinculados, resumo CCS e as metas por no (8 questoes / 5 flashcards /
-     * 2 exercicios), reaproveitando o catalogo curado quando o titulo do no possui
-     * alias conhecido (Etapa K1).
+     * Preenche apenas conteudo curado dos nos (idempotente, Etapa L1): garante topico
+     * e resumo vinculados, enriquece resumos com catalogo curado e semeia questoes,
+     * flashcards e exercicios curados. Nao gera mais placeholders genericos: nos sem
+     * curadoria permanecem marcados como "em preparacao". Dados existentes nao sao
+     * apagados, apenas excluidos da prontidao real.
      */
     @Transactional
     public Map<String, Object> fillNodeCoverage() {
@@ -251,15 +257,12 @@ public class ContentCoverageService {
     /** slug nulo/vazio = todas as trilhas (default adotado na Etapa K2). */
     @Transactional
     public Map<String, Object> fillNodeCoverage(String slug) {
-        if (nodeRepository == null || writer == null || enrichmentService == null) {
+        if (nodeRepository == null || enrichmentService == null) {
             throw new IllegalStateException("preenchimento de conteudo indisponivel");
         }
         String normalizedSlug = (slug == null || slug.isBlank()) ? null : slug.trim().toLowerCase(Locale.ROOT);
         int nodes = 0;
         int summaries = 0;
-        int questionsCreated = 0;
-        int flashcardsCreated = 0;
-        int exercisesCreated = 0;
 
         for (RoadmapNode node : nullSafe(nodeRepository.findAll())) {
             if (!RoadmapService.KIND_TOPIC.equals(node.getKind())) continue;
@@ -289,7 +292,8 @@ public class ContentCoverageService {
                 summary = summaryService.update(summary.getId(), null, null, topic.getId(), false);
             }
 
-            if (!isComplete(summary.getContent())) {
+            boolean curated = topic != null && ContentTemplateProvider.isCuratedTopic(topic.getName());
+            if (curated && !ContentReadiness.isRealSummary(summary)) {
                 Summary enriched = enrichmentService.enrichSummary(summary.getId(), false);
                 if (enriched != null) summary = enriched;
             }
@@ -301,73 +305,30 @@ public class ContentCoverageService {
                 nodeRepository.save(node);
             }
 
-            if (curatedContentSeedService != null) {
+            if (curated && curatedContentSeedService != null) {
                 try {
                     curatedContentSeedService.seedTopic(topic);
                 } catch (Exception ignored) {
-                    // conteudo curado e best-effort; conteudo generico garante os minimos
+                    // curadoria e best-effort; lacunas ficam visiveis no relatorio
                 }
-            }
-
-            long q = nullSafe(questionService.findAll(topic.getId(), null)).size();
-            long f = nullSafe(flashcardService.findAll(topic.getId())).size();
-            long e = exerciseService == null ? 0 : nullSafe(exerciseService.findAll(topic.getId(), null)).size();
-
-            int qi = 0;
-            while (q < nodeMinQuestions && qi < 50) {
-                if (writer.createQuestion(questionText(topic, qi), genericOptions(topic, qi), qi % 4,
-                        "Alternativa correta reforca boas praticas de " + topic.getName()
-                                + ". As demais ignoram requisitos, medicao ou testes.",
-                        "seed", "MEDIUM", List.of("seed", "generico"), "MULTIPLE_CHOICE", null, topic.getId())) {
-                    questionsCreated++;
-                    q++;
-                }
-                qi++;
-            }
-
-            int fi = 0;
-            while (f < nodeMinFlashcards && fi < 20) {
-                String[] card = genericFlashcard(topic, fi);
-                if (writer.createFlashcard(card[0], card[1], "MEDIUM", List.of("seed", "generico"), topic.getId())) {
-                    flashcardsCreated++;
-                    f++;
-                }
-                fi++;
-            }
-
-            int ei = 0;
-            while (e < nodeMinExercises && ei < 10) {
-                boolean guiado = ei % 2 == 0;
-                String variation = (ei / 2) == 0 ? "" : " (variacao " + (ei / 2 + 1) + ")";
-                String title = (guiado ? exerciseTitle(topic) : topic.getName() + ": aplicacao pratica") + variation;
-                String description = guiado
-                        ? "Aplique " + topic.getName() + " em um exemplo minimo: reproduza o conceito, altere parametros e registre o aprendizado."
-                        : "Resolva um cenario de " + topic.getName() + " do inicio ao fim e justifique as decisoes tomadas.";
-                String starter = guiado ? "// TODO: implemente um exemplo de " + topic.getName()
-                        : "// TODO: implemente o cenario completo de " + topic.getName();
-                String solution = guiado
-                        ? "Explique com suas palavras, implemente o exemplo minimo e descreva os trade-offs de " + topic.getName() + "."
-                        : "Implemente o cenario, valide o resultado e liste erros comuns evitados.";
-                if (writer.createExercise(title, description, starter, solution,
-                        "MEDIUM", "seed", List.of("seed", "generico"), topic.getId())) {
-                    exercisesCreated++;
-                    e++;
-                }
-                ei++;
             }
         }
 
-        List<NodeCoverage> after = nodeCoverage();
-        long complete = after.stream().filter(NodeCoverage::complete).count();
+        List<NodeCoverage> after = nodeCoverageByRoadmap(normalizedSlug);
+        long complete = after.stream().filter(NodeCoverage::isReady).count();
+        long generic = after.stream().filter(c -> ContentReadiness.STATUS_GENERIC.equals(c.contentStatus())).count();
+        long empty = after.stream().filter(c -> ContentReadiness.STATUS_EMPTY.equals(c.contentStatus())).count();
         Map<String, Object> result = new HashMap<>();
         result.put("status", "ok");
         result.put("slug", normalizedSlug == null ? "all" : normalizedSlug);
         result.put("nodes", nodes);
         result.put("summariesCreated", summaries);
-        result.put("questionsCreated", questionsCreated);
-        result.put("flashcardsCreated", flashcardsCreated);
-        result.put("exercisesCreated", exercisesCreated);
+        result.put("questionsCreated", 0);
+        result.put("flashcardsCreated", 0);
+        result.put("exercisesCreated", 0);
         result.put("nodesComplete", complete);
+        result.put("nodesGeneric", generic);
+        result.put("nodesEmpty", empty);
         result.put("nodesTotal", after.size());
         return result;
     }

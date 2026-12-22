@@ -19,7 +19,7 @@ class ContentCoverageFillIntegrationTest {
     private ContentCoverageService coverageService;
 
     @Test
-    void fillNodeCoverage_reachesFullCoverageAndIsIdempotent() {
+    void fillNodeCoverage_isIdempotentAndNeverMarksGenericAsReady() {
         List<NodeCoverage> before = coverageService.nodeCoverage();
         assertFalse(before.isEmpty(), "deve existir ao menos um no de roadmap");
 
@@ -27,16 +27,29 @@ class ContentCoverageFillIntegrationTest {
         List<NodeCoverage> after = coverageService.nodeCoverage();
         assertEquals(after.size(), first.get("nodesTotal"));
 
+        // Nenhum no sem conteudo real pode ser classificado como pronto (Etapa L1).
         for (NodeCoverage coverage : after) {
-            assertTrue(coverage.complete(),
-                    () -> "no incompleto apos fill: " + coverage.nodeTitle() + " -> " + coverage.missing());
+            if (coverage.isReady()) {
+                assertTrue(coverage.summaryComplete(), "no pronto exige resumo real: " + coverage.nodeTitle());
+                assertTrue(coverage.missing().isEmpty(), () -> "no pronto com lacunas: " + coverage.nodeTitle());
+            } else {
+                assertFalse(coverage.complete(), "placeholder nao pode marcar no como completo: " + coverage.nodeTitle());
+                assertFalse(coverage.missing().isEmpty(), () -> "no em preparacao deve listar lacunas: " + coverage.nodeTitle());
+            }
         }
-        assertEquals(after.size(), ((Number) first.get("nodesComplete")).intValue());
+        long ready = after.stream().filter(NodeCoverage::isReady).count();
+        long generic = after.stream().filter(c -> ContentReadiness.STATUS_GENERIC.equals(c.contentStatus())).count();
+        long empty = after.stream().filter(c -> ContentReadiness.STATUS_EMPTY.equals(c.contentStatus())).count();
+        assertEquals(after.size(), ready + generic + empty);
+        assertEquals(ready, ((Number) first.get("nodesComplete")).intValue());
+        assertEquals(generic, ((Number) first.get("nodesGeneric")).intValue());
+        assertEquals(empty, ((Number) first.get("nodesEmpty")).intValue());
 
         Map<String, Object> second = coverageService.fillNodeCoverage();
         assertEquals(0, ((Number) second.get("summariesCreated")).intValue());
         assertEquals(0, ((Number) second.get("questionsCreated")).intValue());
         assertEquals(0, ((Number) second.get("flashcardsCreated")).intValue());
         assertEquals(0, ((Number) second.get("exercisesCreated")).intValue());
+        assertEquals(first.get("nodesComplete"), second.get("nodesComplete"));
     }
 }
