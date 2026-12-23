@@ -1,7 +1,7 @@
 # StudyNotify - Etapa K: Conteúdo profundo + Atividade do Dia integrada ao Roadmap
 
 ## Status
-- **Estado**: EM DESENVOLVIMENTO (Etapa K implementada e validada; Etapa L planejada em 2026-12-22; decisões de hospedagem/credenciais `a definir`)
+- **Estado**: EM DESENVOLVIMENTO (Etapa K implementada e validada; Etapa L implementada e validada; decisões de hospedagem/credenciais `a definir`; prontidão de conteúdo real agora controlada via L1)
 - **Objetivo**: Garantir conteúdo real nos nós do roadmap, definir o fluxo após concluir um nó (próximo no mesmo dia) e oferecer um roadmap visual integrado à atividade do dia.
 
 ## Objetivo Geral
@@ -117,10 +117,10 @@ Documentação/planejamento:
 - **A definir (decisão humana, não registrada como decidida):** provedor/custo de hospedagem definitivo, autenticação de usuários em produção (se/when needed), persistência/volumes definitivos e credenciais SMTP reais para uso de e-mail.
 
 ## Próximas Ações
-- [ ] L1 — Integridade de conteúdo: impedir que nós/tarefas vazios ou com placeholder genérico sejam concluídos; expor estado "em preparação".
-- [ ] L2 — Fluxo pós-conclusão: após concluir um nó, avançar para o próximo nó elegível no mesmo dia (com resumo do concluído e opção de encerrar o dia).
-- [ ] L3 — Roadmap visual integrado: mapa da posição atual, pré-requisitos, próximo passo e estado de conteúdo em "Hoje" e na aba "Roadmap".
-- [ ] L4 — QA/validação e sincronização documental (`mvn test`, `npm run build`, fluxo manual completo).
+- [x] L1 — Integridade de conteúdo: impedir que nós/tarefas vazios ou com placeholder genérico (`seed/generico`, resumo template CCS) sejam concluídos; marcar "em preparação".
+- [x] L2 — Fluxo pós-conclusão: após concluir um nó, avançar para o próximo nó elegível no mesmo dia (resumo do concluído + opção de continuar ou encerrar o dia).
+- [x] L3 — Roadmap visual integrado: mapa da posição atual, pré-requisitos, próximo passo e prontidão de conteúdo em "Hoje" e na aba "Roadmap".
+- [x] L4 — QA/validação e sincronização documental (`mvn test`, `npm run build`, fluxo manual completo).
 - [x] Fase 1: `.env.example` e `EnvLoader` concluídos (já realizado nesta rodada).
 - [x] Fase 2: `Dockerfile` estágio único gerado; `mvn spring-boot:run` mantido como padrão; volume `frontend/dist` para frontend estático (já realizado).
 - [x] Fase 3: `ApiKey only` definido; auth de usuário/JWT e Flyway migrations pendentes para sprint futura (já registrado).
