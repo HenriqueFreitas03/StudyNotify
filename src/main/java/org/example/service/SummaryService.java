@@ -62,6 +62,20 @@ public class SummaryService {
         return repository.findById(id).orElseThrow(() -> new IllegalArgumentException("Summary not found: " + id));
     }
 
+    /** Carrega resumo e topic em uma transacao propria, devolvendo entidade sem proxies lazy. */
+    @Transactional(readOnly = true)
+    public Summary findInitializedById(Long id) {
+        if (id == null) return null;
+        return repository.findWithTopicById(id).orElse(null);
+    }
+
+    /** Variante por titulo para nos cujo summary_id nao esta preenchido. */
+    @Transactional(readOnly = true)
+    public Summary findInitializedByTitle(String title) {
+        if (title == null || title.isBlank()) return null;
+        return repository.findFirstWithTopicByTitleIgnoreCase(title).orElse(null);
+    }
+
     @Transactional
     public Summary create(String title, String content, Long topicId) {
         Summary s = new Summary();

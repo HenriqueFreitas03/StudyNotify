@@ -30,7 +30,7 @@ public class StudyPlanService {
     private final RoadmapService roadmapService;
     private final StudyGoalService goalService;
     private final StudySessionRepository sessionRepository;
-    private final SummaryRepository summaryRepository;
+    private final SummaryService summaryService;
     private final QuestionRepository questionRepository;
     private final QuestionAttemptRepository attemptRepository;
     private final FlashcardRepository flashcardRepository;
@@ -52,7 +52,7 @@ public class StudyPlanService {
     public StudyPlanService(RoadmapService roadmapService,
                             StudyGoalService goalService,
                             StudySessionRepository sessionRepository,
-                            SummaryRepository summaryRepository,
+                            SummaryService summaryService,
                             QuestionRepository questionRepository,
                             QuestionAttemptRepository attemptRepository,
                             FlashcardRepository flashcardRepository,
@@ -67,7 +67,7 @@ public class StudyPlanService {
         this.roadmapService = roadmapService;
         this.goalService = goalService;
         this.sessionRepository = sessionRepository;
-        this.summaryRepository = summaryRepository;
+        this.summaryService = summaryService;
         this.questionRepository = questionRepository;
         this.attemptRepository = attemptRepository;
         this.flashcardRepository = flashcardRepository;
@@ -695,19 +695,32 @@ public class StudyPlanService {
 
     private Summary resolveSummary(RoadmapNode node) {
         if (node == null) return null;
-        Summary summary = null;
+        Summary attached = null;
         try {
-            summary = node.getSummary();
-            if (summary != null) {
-                // force init to detect broken lazy proxy / orphan FK
-                summary.getId();
+            attached = node.getSummary();
+            if (attached != null) {
+                // so reaproveita se ja estiver inicializado; proxy sem sessao cai aqui
+                attached.getContent();
+                return attached;
             }
         } catch (Exception ignored) {
-            summary = null;
+            // proxy LazyInitializationException: getId() no proxy nao exige sessao
+        }
+        Long summaryId = null;
+        if (attached != null) {
+            try { summaryId = attached.getId(); } catch (Exception ignored) { summaryId = null; }
+        }
+        Summary summary = null;
+        if (summaryId != null) {
+            try {
+                summary = summaryService.findInitializedById(summaryId);
+            } catch (Exception ignored) {
+                summary = null;
+            }
         }
         if (summary == null && node.getTitle() != null) {
             try {
-                summary = summaryRepository.findFirstByTitleIgnoreCase(node.getTitle()).orElse(null);
+                summary = summaryService.findInitializedByTitle(node.getTitle());
             } catch (Exception ignored) {
                 summary = null;
             }

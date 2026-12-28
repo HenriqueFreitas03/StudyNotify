@@ -28,7 +28,12 @@ public final class ContentReadiness {
 
     public static boolean isRealSummary(Summary summary) {
         if (summary == null) return false;
-        return isRealSummaryContent(summary.getContent());
+        try {
+            return isRealSummaryContent(summary.getContent());
+        } catch (Exception e) {
+            // proxy LazyInitializationException (entidade detached) ou conteudo inacessivel
+            return false;
+        }
     }
 
     public static boolean isRealSummaryContent(String content) {

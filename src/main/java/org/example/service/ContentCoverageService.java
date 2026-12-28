@@ -334,23 +334,66 @@ public class ContentCoverageService {
     }
 
     private Summary resolveSummary(RoadmapNode node) {
-        Summary summary = node.getSummary();
+        if (node == null) return null;
+        Summary attached = null;
+        try {
+            attached = node.getSummary();
+            if (attached != null) {
+                // so reaproveita se ja estiver inicializado; proxy sem sessao cai aqui
+                attached.getContent();
+                return attached;
+            }
+        } catch (Exception ignored) {
+            // proxy LazyInitializationException: recarrega em transacao propria
+        }
+        Long summaryId = null;
+        if (attached != null) {
+            try { summaryId = attached.getId(); } catch (Exception ignored) { summaryId = null; }
+        }
+        Summary summary = null;
+        if (summaryId != null) {
+            try {
+                summary = summaryService.findInitializedById(summaryId);
+            } catch (Exception ignored) {
+                summary = null;
+            }
+        }
         if (summary == null && node.getTitle() != null) {
-            summary = summaryService.findAll().stream()
-                    .filter(s -> s.getTitle() != null && s.getTitle().equalsIgnoreCase(node.getTitle()))
-                    .findFirst().orElse(null);
+            try {
+                summary = summaryService.findInitializedByTitle(node.getTitle());
+            } catch (Exception ignored) {
+                summary = null;
+            }
         }
         return summary;
     }
 
     private Topic resolveTopic(RoadmapNode node, Summary summary) {
-        if (node.getTopic() != null) return node.getTopic();
-        if (summary != null && summary.getTopic() != null) return summary.getTopic();
-        String title = summary == null ? node.getTitle() : summary.getTitle();
+        try {
+            if (node.getTopic() != null) return node.getTopic();
+        } catch (Exception ignored) {
+            // lazy proxy quebrado / sessao ausente
+        }
+        try {
+            if (summary != null && summary.getTopic() != null) return summary.getTopic();
+        } catch (Exception ignored) {
+            // lazy proxy quebrado / sessao ausente
+        }
+        String title = null;
+        try {
+            title = summary == null ? node.getTitle() : summary.getTitle();
+        } catch (Exception ignored) {
+            try { title = node.getTitle(); } catch (Exception ignored2) { title = null; }
+        }
         if (title == null || title.isBlank()) return null;
-        return nullSafe(topicService.findAll()).stream()
-                .filter(t -> t.getName() != null && t.getName().equalsIgnoreCase(title))
-                .findFirst().orElse(null);
+        try {
+            final String resolvedTitle = title;
+            return nullSafe(topicService.findAll()).stream()
+                    .filter(t -> t.getName() != null && t.getName().equalsIgnoreCase(resolvedTitle))
+                    .findFirst().orElse(null);
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     private static String questionText(Topic topic, int index) {

@@ -22,7 +22,6 @@ import org.example.repository.StudyGoalRepository;
 import org.example.repository.StudyPlanRepository;
 import org.example.repository.StudyPlanTaskRepository;
 import org.example.repository.StudySessionRepository;
-import org.example.repository.SummaryRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -49,7 +48,7 @@ class StudyPlanServiceTest {
     @Mock private RoadmapService roadmapService;
     @Mock private StudyGoalService goalService;
     @Mock private StudySessionRepository sessionRepository;
-    @Mock private SummaryRepository summaryRepository;
+    @Mock private SummaryService summaryService;
     @Mock private QuestionRepository questionRepository;
     @Mock private QuestionAttemptRepository attemptRepository;
     @Mock private FlashcardRepository flashcardRepository;
@@ -69,10 +68,10 @@ class StudyPlanServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new StudyPlanService(roadmapService, goalService, sessionRepository, summaryRepository,
-                questionRepository, attemptRepository, flashcardRepository, exerciseRepository, nodeRepository,
-                planRepository, taskRepository, readingProgressRepository, exerciseCompletionRepository,
-                coverageService);
+        service = new StudyPlanService(roadmapService, goalService, sessionRepository,
+                summaryService, questionRepository, attemptRepository, flashcardRepository, exerciseRepository,
+                nodeRepository, planRepository, taskRepository, readingProgressRepository,
+                exerciseCompletionRepository, coverageService);
 
         goal = new StudyGoal();
         goal.setId(9L);
@@ -122,6 +121,8 @@ class StudyPlanServiceTest {
         lenient().when(flashcardRepository.findDueByTopic(any(), anyLong()))
                 .thenReturn(List.of(new org.example.entity.Flashcard(), new org.example.entity.Flashcard(),
                         new org.example.entity.Flashcard()));
+        lenient().when(summaryService.findInitializedById(100L)).thenReturn(summary);
+        lenient().when(summaryService.findInitializedByTitle("HTTP, DNS e redes")).thenReturn(summary);
         lenient().when(readingProgressRepository.findBySummaryId(100L)).thenReturn(Optional.empty());
         lenient().when(attemptRepository.countSinceAndTopic(any(), anyLong())).thenReturn(0L);
         lenient().when(attemptRepository.countCorrectSinceAndTopic(any(), anyLong())).thenReturn(0L);
