@@ -48,17 +48,18 @@ public class Flashcard {
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
-    // SRS (SM-2 simplificado)
-    @Column(name = "ease_factor", nullable = false)
+    // SRS (SM-2 simplificado): defaults no banco permitem ddl-auto=update
+    // migrar tabelas existentes com registros sem violar NOT NULL.
+    @Column(name = "ease_factor", nullable = false, columnDefinition = "double default 2.5")
     private double easeFactor = 2.5;
 
-    @Column(name = "interval_days", nullable = false)
+    @Column(name = "interval_days", nullable = false, columnDefinition = "integer default 0")
     private int intervalDays = 0;
 
     @Column(name = "due_date")
     private LocalDate dueDate = LocalDate.now();
 
-    @Column(name = "repetitions", nullable = false)
+    @Column(name = "repetitions", nullable = false, columnDefinition = "integer default 0")
     private int repetitions = 0;
 
     @Column(name = "last_reviewed_at")
