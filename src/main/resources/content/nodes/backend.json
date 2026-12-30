@@ -1,0 +1,1712 @@
+[
+  {
+    "title": "Autenticacao e autorizacao",
+    "roadmapSlug": "backend",
+    "docsUrl": "https://docs.spring.io/spring-security/reference/",
+    "sections": {
+      "Visao geral": "Autenticacao responde quem e o chamador; autorizacao responde o que ele pode fazer. Em APIs backend, credenciais sao verificadas por senha com hash forte ou por token assinado (JWT/OIDC), e cada requisicao e avaliada contra permissoes com menor privilegio. Spring Security encadeia filtros de autenticacao, validacao de token e decisao de acesso antes do controller. Erros nessa fronteira sao criticos: tokens sem expiracao, CORS aberto, segredos em log ou confusao entre 401 e 403 abrem brechas exploraveis.",
+      "Conceitos-chave": "- **Autenticacao vs autorizacao**: Autenticacao prova identidade; autorizacao verifica permissoes sobre o recurso solicitado.\n- **Hash com salt**: BCrypt ou Argon2 transformam a senha com salt e custo ajustavel; nunca armazenar senha em texto ou hash simples.\n- **JWT e claims**: Token assinado (JWS) com iss, sub, aud, exp e scopes; assinatura nao criptografa o payload.\n- **OAuth2 / OIDC**: OAuth2 delega acesso via fluxos e tokens; OIDC adiciona camada de identidade com ID Token e UserInfo.\n- **RBAC e ABAC**: RBAC decidira por papeis; ABAC considera atributos como tenant, recurso e horario.\n- **Least privilege**: Padrao negar e conceder apenas o minimo necessario, validando posse do recurso em cada endpoint.",
+      "Funcionamento interno": "Na requisicao com Authorization: Bearer <jwt>, o filtro do Spring Security extrai o token, verifica algoritmo e assinatura contra chave publica do emissor, valida exp, iss e aud e construi um Authentication com authorities. O AuthorizationManager compara essas authorities com a regra da rota e, quando necessario, o servico confere se o recurso pertence ao tenant do chamador. Em fluxo OAuth2 com authorization code + PKCE, o cliente obtem codigo no provedor e o troca por tokens no backend; refresh tokens devem ser guardados com seguranca e rotacionados.",
+      "Exemplo pratico": "```java\n@Bean\nSecurityFilterChain security(HttpSecurity http, JwtDecoder decoder) throws Exception {\n    return http.csrf(csrf -> csrf.disable())\n        .authorizeHttpRequests(auth -> auth\n            .requestMatchers(\"/api/pedidos/**\").hasAuthority(\"SCOPE_PEDIDOS\")\n            .anyRequest().denyAll())\n        .oauth2ResourceServer(o -> o.jwt(jwt -> jwt.decoder(decoder)))\n        .build();\n}\n```\n\nA cadeia valida o JWT antes do controller, exige authority especifica por rota e nega por padrao qualquer caminho nao listado.",
+      "Boas praticas": "1. Use HTTPS obrigatorio, cookies HttpOnly/SameSite em apps web e armazenamento seguro em SPAs.\n2. Valide assinatura, algoritmo permitido, iss, aud e exp de todo JWT recebido.\n3. Aplique autorizacao em nivel de recurso (por exemplo pedido.clienteId == usuario.tenantId).\n4. Hashing de senha com BCrypt/Argon2 e custo calibrado; rotacione segredos vazados imediatamente.\n5. Limite CORS a origens explicitas, configure rate limiting e nao logue tokens ou senhas.",
+      "Erros comuns": "- Confiar no payload decodificado de JWT sem verificar assinatura ou aceitar algoritmo none.\n- Verificar apenas o papel do usuario e esquecer que ele pode acessar recurso de outro tenant.\n- Deixar tokens com expiracao muito longa sem revogacao ou refresh rotacionado.\n- Logar Authorization header em filtros de debug e expor credenciais em ferramentas de observabilidade.\n- Permitir CORS com wildcard junto de credenciais e cookies de sessao.",
+      "Pontos-chave de revisao": "- [ ] Diferenciar 401 e 403 e explicar qual informacao cada resposta pode revelar.\n- [ ] Listar as validacoes obrigatorias ao aceitar um JWT assinado.\n- [ ] Descrever como autorizar acesso por posse de recurso em endpoint com ID na URL.\n- [ ] Justificar BCrypt/Argon2 com salt em vez de SHA-256 puro para senhas.\n- [ ] Configurar negacao por padrao em SecurityFilterChain.",
+      "Referencias": "- Spring Security Reference: OAuth2 Resource Server, JWT e method security.\n- OWASP Top 10: A01 Broken Access Control e A02 Cryptographic Failures.\n- RFC 7519 (JWT) e RFC 6749 (OAuth 2.0); RFC 7636 (PKCE).\n- OWASP Password Storage Cheat Sheet: BCrypt, Argon2 e custo de hash."
+    },
+    "questions": [
+      {
+        "text": "Um usuario autenticado tenta ler pedido de outro tenant e recebe acesso negado. Qual falha ocorreu?",
+        "options": [
+          "Autorizacao em nivel de recurso ausente, embora autenticacao tenha sido bem-sucedida",
+          "Falha de assinatura do JWT",
+          "Ausencia de HTTPS na conexao",
+          "Hash de senha com salt insuficiente"
+        ],
+        "correctIndex": 0,
+        "explanation": "Validar apenas papel ou token nao impedido IDOR; e necessario checar posse do recurso pelo tenant.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual conjunto de validacoes e obrigatorio ao aceitar um JWT em um Resource Server?",
+        "options": [
+          "Assinatura com algoritmo permitido, exp, iss, aud e claims de autorizacao",
+          "Apenas decodificar Base64 do payload",
+          "Somente verificar se o header comeca com Bearer",
+          "Confiar no campo alg informado pelo token"
+        ],
+        "correctIndex": 0,
+        "explanation": "Payload JWT e legivel por qualquer pessoa; seguranca depende da validacao criptografica e das claims.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual status correto quando o token esta ausente ou expirado?",
+        "options": [
+          "401 Unauthorized",
+          "403 Forbidden",
+          "409 Conflict",
+          "422 Unprocessable Entity"
+        ],
+        "correctIndex": 0,
+        "explanation": "401 indica que a autenticacao nao pode ser estabelecida; 403 pressupoe identidade conhecida sem permissao.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Por que BCrypt ou Argon2 sao preferiveis a SHA-256 para armazenar senhas?",
+        "options": [
+          "Sao funcoes com salt e custo ajustavel, resistindo a ataques de forca bruta e tabelas precomputadas",
+          "Geram senhas automaticamente para o usuario",
+          "Podem ser revertidas para recuperar a senha original",
+          "Sao mais rapidas e por isso mais seguras em banco de dados"
+        ],
+        "correctIndex": 0,
+        "explanation": "Hash rapido sem salt facilita rainbow tables e GPU cracking; KDFs lentos com salt elevam o custo do ataque.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "O que PKCE adiciona ao fluxo OAuth2 Authorization Code?",
+        "options": [
+          "Protecao contra interceptacao do codigo de autorizacao em clientes publicos",
+          "Criptografia do corpo de todas as respostas da API",
+          "Armazenamento permanente da senha do usuario no navegador",
+          "Eliminacao total da necessidade de refresh token"
+        ],
+        "correctIndex": 0,
+        "explanation": "Verifier e challenge vinculam o codigo ao cliente que iniciou o fluxo, impedindo uso por terceiro.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual pratica de CORS e compativel com autenticacao por cookies?",
+        "options": [
+          "Listar origens exatas permitidas junto de allow-credentials=true",
+          "Allow-Origin: * com allow-credentials=true",
+          "Permitir qualquer metodo e qualquer header sem validacao",
+          "Desabilitar SameSite nos cookies de sessao"
+        ],
+        "correctIndex": 0,
+        "explanation": "Especificacao probe Access-Control-Allow-Origin: * com credenciais; origens devem ser explicitas.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Por que a regra anyRequest().denyAll() e recomendada no fim da cadeia de seguranca?",
+        "options": [
+          "Garante que nova rota nao fique acidentalmente publica por falta de regra explicita",
+          "Bloqueia todo acesso inclusive a rotas ja autorizadas",
+          "Desativa a validacao de CSRF",
+          "Faz o servidor responder apenas 503"
+        ],
+        "correctIndex": 0,
+        "explanation": "Fail-closed evita exposicao involuntaria quando um endpoint e adicionado sem revisao de seguranca.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "O que diferencia RBAC de ABAC?",
+        "options": [
+          "RBAC decide por papeis atribuidos; ABAC avalia atributos de usuario, recurso e contexto",
+          "RBAC so funciona com JWT; ABAC so funciona com sessao",
+          "ABAC e um sinonimo de autenticacao multi-fator",
+          "RBAC nao pode ser aplicado em APIs REST"
+        ],
+        "correctIndex": 0,
+        "explanation": "ABAC permite regras como 'gerente so edita pedidos do proprio tenant em horario comercial'.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      }
+    ],
+    "flashcards": [
+      {
+        "front": "Em uma API Spring Security, como separar identificacao do chamador e concessao de permissoes?",
+        "back": "Autenticacao confirma a identidade do chamador; autorizacao decide se ele pode executar a acao sobre o recurso.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Por que JWT assinado nao deve conter dados sensiveis?",
+        "back": "JWS apenas assina e nao cifra o payload; qualquer possuidor do token pode decodificar suas claims.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "O que e IDOR e como preveni-lo?",
+        "back": "Accesso a recurso de outro usuario por alterar ID na URL; prevenir com checagem de posse/tenant em cada endpoint.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "O que validar antes de confiar em um token OAuth2/JWT?",
+        "back": "Assinatura, algoritmo permitido, emissor (iss), audiencia (aud), expiracao (exp) e scopes/authorities.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Por que nao logar o header Authorization?",
+        "back": "Tokens em logs ficam acessiveis a operadores e sistemas de telemetria, permitindo sequestro de sessao.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      }
+    ],
+    "exercises": [
+      {
+        "title": "Configurar autorizacao por recurso",
+        "description": "Descreva a validacao necessaria em GET /api/pedidos/{id} para impedir que um usuario leia pedido de outro tenant, mesmo com token valido e role USER.",
+        "starterCode": "@GetMapping(\"/api/pedidos/{id}\") public Pedido get(@PathVariable Long id) { ... }\n",
+        "solution": "1) Autenticar JWT e extrair tenantId/sub do token.\n2) Carregar pedido e comparar pedido.tenantId com tenantId autenticado.\n3) Se divergir, responder 403 (ou 404 para nao enumerar recursos).\n4) Negar por padrao rotas nao mapeadas.",
+        "difficulty": "MEDIUM",
+        "category": "pratica-guiada"
+      },
+      {
+        "title": "Revisar configuracao de seguranca e CORS",
+        "description": "Uma API usa cookies SameSite=Lax e recebe requisicoes de https://app.exemplo.com. Escreva a configuracao de CORS e Justifique cada restricao.",
+        "starterCode": "http.cors(...)\n",
+        "solution": "allowedOrigins = [\"https://app.exemplo.com\"], allowCredentials = true,\nallowedMethods = [GET, POST, PUT, DELETE], allowedHeaders = [Content-Type, X-Correlation-Id].\nNunca usar '*' com credenciais; manter CSRF ativo para autenticacao por cookie.",
+        "difficulty": "MEDIUM",
+        "category": "pratica-guiada"
+      }
+    ]
+  },
+  {
+    "title": "Cache e NoSQL",
+    "roadmapSlug": "backend",
+    "docsUrl": "https://redis.io/docs/latest/",
+    "sections": {
+      "Visao geral": "Cache e bancos NoSQL resolvem problemas diferentes: o primeiro reduz latencia e carga em leituras frequentes reaproveitando resultados, enquanto o segundo oferece modelos de dados alternativos (documentos, chave-valor, colunas ou grafos) quando o modelo relacional nao e o melhor ajuste. Redis e tipicamente usado como cache com TTL e invalidacao explicita, e MongoDB como store de documentos com schema flexivel. A decisao deve considerar padrao de acesso, consistencia aceitavel, custo de invalidacao e recuperacao apos falha.",
+      "Conceitos-chave": "- **Cache-aside**: Aplicacao consulta cache; em miss le a fonte, grava no cache com TTL e devolve o valor.\n- **TTL e eviction**: Tempo de expiracao e politica (LRU/LFU) que limitam memoria e reduzem dados obsoletos.\n- **Cache stampede**: Muitas requisicoes simultaneas recomputam a mesma chave apos expiracao, sobrecarregando a origem.\n- **Banco de documentos**: Agrupa dados relacionados em documentos BSON, otimizando leitura por agregado e reduzindo joins.\n- **Consistencia eventual**: Replicas podem divergir por um periodo; leitura logo apos escrita pode retornar valor antigo.\n- **write-through e write-behind**: Escreve no cache antes/sincronamente ou de forma assincrona na origem, com trade-offs de durabilidade.",
+      "Funcionamento interno": "No padrao cache-aside, a chave e derivada de identificadores estaveis e da versao do contrato, por exemplo pedido:v2:42. O Redis armazena o valor serializado com EXPIRE; em caso de miss, a aplicacao consulta o banco relacional e popula o cache, usando jitter no TTL e lock distribuido ou singleflight para evitar stampede. Invalidacao ocorre na escrita do agregado, preferencialmente apos commit para nao repopular valor antigo. Em MongoDB, documentos sao organizados em colecoes com indices e replicacao por replica set, onde escritas vao ao primario e leituras podem usar secundarios com consistencia eventual.",
+      "Exemplo pratico": "```java\nString key = \"pedido:v2:\" + id;\nPedidoDTO cached = redis.get(key, PedidoDTO.class);\nif (cached != null) return cached;\nPedidoDTO fresh = repository.findById(id).map(mapper::toDto).orElseThrow();\nredis.set(key, fresh, Duration.ofSeconds(120 + ThreadLocalRandom.current().nextInt(30)));\nreturn fresh;\n```\n\nO jitter de 0 a 30 segundos espalha expiracoes e reduz stampede; a chave versionada (v2) permite mudar o formato sem limpar todo o cache.",
+      "Boas praticas": "1. Defina TTL sempre, com jitter, e chaves versionadas por formato de payload.\n2. Invalide ou atualize o cache apos commit da escrita, nunca antes.\n3. Trate o cache como otimizacao: a aplicacao deve funcionar, com latencia maior, se ele cair.\n4. Modele documentos NoSQL pela forma de leitura e inclua campos de agregacao quando estaveis.\n5. Monitore hit rate, eviction, memoria e latencia antes e depois de inserir cache.",
+      "Erros comuns": "- Cachear dados de usuario sem variar a chave por tenant ou autorizacao, causando vazamento.\n- Deixar chaves sem TTL e depender apenas de invalidacao manual que falha em caminhos de erro.\n- Popular cache antes do commit e deixar valor antigo voltar apos rollback ou leitura concorrente.\n- Usar Redis como fonte de verdade para dados que nao podem ser perdidos sem replica e persistencia configurada.\n- Traduzir tabelas relacionais 1:1 para documentos e sofrer joins applicativos e duplicidade.",
+      "Pontos-chave de revisao": "- [ ] Implementar cache-aside com TTL, jitter e invalidacao pos-commit.\n- [ ] Explicar cache stampede e uma mitigacao deterministica.\n- [ ] Escolher entre cache Redis e documento MongoDB para um caso de leitura de catalogo.\n- [ ] Listar riscos de seguranca ao montar chaves com dados de multitenancy.\n- [ ] Descrever como testar degradacao quando o cache fica indisponivel.",
+      "Referencias": "- Redis Docs: expiracao, politicas de eviccao e padroes de cache.\n- MongoDB Manual: data modeling, indices e replica sets.\n- AWS Builders' Library: cache stampede e estrategias de invalidacao.\n- Martin Fowler / patterns: Cache-Aside e Write-Through."
+    },
+    "questions": [
+      {
+        "text": "O que e cache stampede apos a expiracao de uma chave muito acessada?",
+        "options": [
+          "Muitas requisicoes simultaneas detectam miss e recomputam a mesma origem ao mesmo tempo",
+          "O Redis remove todas as chaves por atingir limite de memoria",
+          "Um documento MongoDB e replicado para varios secundarios",
+          "A aplicacao troca o TTL por zero em horario de pico"
+        ],
+        "correctIndex": 0,
+        "explanation": "Sem singleflight ou jitter, a onda de misses replica a carga sobre o banco de origem.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Quando o cache deve ser invalidado em relacao ao commit da escrita?",
+        "options": [
+          "Apos o commit, para evitar que outra requisicao repopule valor antigo",
+          "Antes da validacao da entrada, para liberar memoria",
+          "Nunca, pois TTL sempre resolve consistencia",
+          "Dentro de transacao aberta antes do UPDATE"
+        ],
+        "correctIndex": 0,
+        "explanation": "Invalidar antes do commit permite race em que leitura busca o dado velho e grava de volta no cache.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual pratica reduz o risco de vazamento entre tenants ao usar Redis?",
+        "options": [
+          "Incluir identificador do tenant na chave e validar autorizacao antes de cachear",
+          "Usar uma chave global por tipo de recurso",
+          "Armazenar o token do usuario como prefixo sem TTL",
+          "Desabilitar serializacao dos valores"
+        ],
+        "correctIndex": 0,
+        "explanation": "Chaves precisam isolar o contexto de seguranca; cache nao substitui checagem de permissao.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual caracteristica favorece modelar um agregado como documento NoSQL?",
+        "options": [
+          "Leituras frequentes do agregado completo com poucas juncoes entre colecoes",
+          "Necessidade obrigatoria de transacoes distribuidas complexas entre muitas entidades",
+          "Exigencia de normalizacao rigorosa para evitar qualquer redundancia",
+          "Consultas ad-hoc com joins arbitrarios em dezenas de tabelas"
+        ],
+        "correctIndex": 0,
+        "explanation": "Documentos agrupam dados acessados juntos, reduzindo custo de leitura e joins.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Para que serve jitter no TTL de chaves de cache?",
+        "options": [
+          "Espalhar expiracoes no tempo e reduzir sincronizacao de misses",
+          "Aumentar o tamanho maximo do valor armazenado",
+          "Trocar politica LRU por FIFO",
+          "Garantir que nenhuma chave expire"
+        ],
+        "correctIndex": 0,
+        "explanation": "TTL identico faz muitas chaves expirarem juntas; jitter aleatoriza a janela de renovacao.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual afirmativa sobre consistencia de replicas NoSQL e correta?",
+        "options": [
+          "Leitura em secundario pode retornar versao antiga sob consistencia eventual",
+          "Toda leitura em secundario e sempre linearizavel",
+          "Replicas nunca divergem mesmo durante particao de rede",
+          "Escritas sao aplicadas simultaneamente em todos os nos sem coordenacao"
+        ],
+        "correctIndex": 0,
+        "explanation": "Replicacao assincrona implica janela de divergencia entre primario e secundarios.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "O que significa tratar o cache como otimizacao tolerante a falha?",
+        "options": [
+          "A aplicacao continua correta com latencia maior quando o cache esta indisponivel",
+          "A aplicacao retorna 500 sempre que o Redis cai",
+          "O banco relacional e desligado quando o cache esta ativo",
+          "Todas as escritas sao descartadas se o cache nao responder"
+        ],
+        "correctIndex": 0,
+        "explanation": "Cache e camada de aceleracao; a fonte de verdade permanece acessivel e o circuito pode degradar.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual diferenca entre cache-aside e write-through?",
+        "options": [
+          "No cache-aside a aplicacao gerencia a carga sob demanda; no write-through a escrita atualiza cache e origem juntas",
+          "No cache-aside so e possivel ler; no write-through so e possivel escrever",
+          "Write-through elimina a necessidade de qualquer TTL",
+          "Cache-aside grava primeiro no Redis e depois copia para o banco"
+        ],
+        "correctIndex": 0,
+        "explanation": "Write-through sincroniza a escrita com o cache no caminho da gravacao, reduzindo misses apos escrita.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      }
+    ],
+    "flashcards": [
+      {
+        "front": "Qual a sequencia do padrao cache-aside?",
+        "back": "Consultar cache; em miss ler a fonte de verdade, gravar no cache com TTL e devolver o valor.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Por que usar jitter no TTL?",
+        "back": "Para espalhar expiracoes e evitar que muitas chaves gerem misses simultaneos (stampede).",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Quando invalidar o cache apos uma atualizacao?",
+        "back": "Apos o commit da transacao, evitando que uma leitura concorrente reinsira o valor antigo.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Qual e o principal risco de seguranca em chaves de cache mal desenhadas?",
+        "back": "Servir dados de um tenant ou usuario a outro quando a chave nao inclui o contexto de isolamento.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Quando um banco de documentos pode ser mais adequado que SQL?",
+        "back": "Quando o agregado e lido como um todo, com schema variavel e poucas juncoes entre colecoes.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      }
+    ],
+    "exercises": [
+      {
+        "title": "Implementar cache-aside com protecao contra stampede",
+        "description": "Projete a leitura de configuracao de tenant em Redis com chave versionada, TTL com jitter e invalidacao apos atualizacao no banco.",
+        "starterCode": "getConfig(tenantId) -> repository.findById(tenantId)\n",
+        "solution": "key = \"tenant-config:v1:\" + tenantId\ncache-aside: get -> miss -> load DB -> set(key, value, 120s + jitter(0..30))\nupdate: gravar DB, commit, DEL key\nse Redis indisponivel: servir DB com fallback e log de degradacao.",
+        "difficulty": "MEDIUM",
+        "category": "pratica-guiada"
+      },
+      {
+        "title": "Decidir entre Redis e MongoDB",
+        "description": "Um servico de catalogo faz leitura de produto completo 500x/s e atualiza estoque em lote; outro armazena eventos de auditoria com campos variaveis. Escolha a tecnologia para cada caso e justifique.",
+        "starterCode": "Caso A: produto completo\nCaso B: eventos heterogeneos\n",
+        "solution": "Caso A: Redis como cache do produto agregado (ou documento se modelo primario), com invalidacao na atualizacao.\nCaso B: MongoDB para documentos com campos variaveis e indices por tipo/periodo.\nJustificativa: padrao de leitura, flexibilidade de schema e necessidade de consistencia.",
+        "difficulty": "MEDIUM",
+        "category": "pratica-guiada"
+      }
+    ]
+  },
+  {
+    "title": "Docker e CI/CD",
+    "roadmapSlug": "backend",
+    "docsUrl": "https://docs.docker.com/get-started/",
+    "sections": {
+      "Visao geral": "Containerizar um servico backend empacota codigo, runtime e dependencias em uma imagem imutavel construida camada por camada a partir de um Dockerfile. Em producao, a imagem e promovida por tag de versao ou digest atraves de um pipeline de CI/CD que executa build, testes, analise e deploy progressivo. Ao contraatar com maquinas virtuais, containers isolam processos por namespaces e cgroups sem virtualizar um sistema operacional completo, mas nao substituem configuracao de segredos, health checks, limites de memoria e observabilidade. Entender cache de camadas, non-root e imutabilidade evita imagens gigantes, builds lentos e falhas que so aparecem no ambiente de entrega.",
+      "Conceitos-chave": "- **Imagem e camadas**: Template somente leitura construido por instrucoes; cada RUN/COPY gera camada reutilizavel em cache.\n- **Container**: Instancia executavel de uma imagem com filesystem writable efemero, namespaces e cgroups proprios.\n- **Multi-stage build**: Separa stage de compilacao (JDK, Maven) do stage final (JRE enxuto), reduzindo superficie e tamanho.\n- **Non-root e distroless**: Executar como usuario nao privilegiado e minimizar ferramentas presentes reduz impacto de exploracao.\n- **Health check e probes**: Liveness reinicia processo travado; readiness controla quando o container recebe trafego.\n- **Pipeline CI/CD**: Etapas automaticas de integracao e entrega: build, teste, scan, publicacao de imagem e deploy.",
+      "Funcionamento interno": "No `docker build`, cada instrucao do Dockerfile cria uma camada em cache; copiar os arquivos de dependencia antes do codigo-fonte permite reaproveitar o download de bibliotecas quando apenas o codigo muda. O build multi-stage compila o JAR em uma imagem com Maven e copia somente o artefato para uma imagem JRE minima, rodando com USER nao-root. O orquestrador monta variables de ambiente e segredos, aplica limites de CPU/memoria e consulta /actuator/health para readiness antes de inserir o pod no balanceador. O pipeline de CI dispara no push, executa testes, publica a imagem por digest imutavel e promove o mesmo artefato de staging para producao, sem recompilar.",
+      "Exemplo pratico": "```dockerfile\\nFROM maven:3.9-eclipse-temurin-21 AS build\\nWORKDIR /app\\nCOPY pom.xml .\\nRUN mvn -B dependency:go-offline\\nCOPY src ./src\\nRUN mvn -B -DskipTests package\\n\\nFROM eclipse-temurin:21-jre-alpine\\nRUN addgroup -S app && adduser -S app -G app\\nUSER app\\nCOPY --from=build /app/target/app.jar /app/app.jar\\nEXPOSE 8080\\nENTRYPOINT [\\\"java\\\", \\\"-jar\\\", \\\"/app/app.jar\\\"]\\n```\\n\\nCopiar pom.xml antes de src preserva o cache de dependencias; o stage final nao contem Maven, codigo-fonte nem shell de root.",
+      "Boas praticas": "1. Use multi-stage build, pinne versoes de imagem por digest e execute como usuario nao-root.\n2. Declares limites de memoria/CPU e health checks de readiness e liveness no orquestrador.\n3. Promova o mesmo digest de imagem entre ambientes e nunca recompile para produzir artefato diferente.\n4. Mantenha segredos fora da imagem em cofre ou montagens do orquestrador e rotacione credenciais expostas.\n5. Execute testes e scan de vulnerabilidades no CI antes de publicar a imagem no registro.",
+      "Erros comuns": "- Copiar o repositorio inteiro antes de resolver dependencias e invalidar o cache em todo commit.\n- Rodar como root, incluir SSH/credenciais na imagem ou usar TAG mutable latest em producao.\n- Tratar liveness igual a readiness e reiniciar instancias saudaveis durante pico de carga ou migrafao.\n- Esperar que o container viva indefinitely com estado local, perdendo dados em reinicios e reagendamentos.\n- Ignorar limites de memoria e deixar o JVM exceder o cgroup, causando OOMKill sem diagnostico.",
+      "Pontos-chave de revisao": "- [ ] Desenhar um Dockerfile multi-stage para Spring Boot com cache de dependencias e usuario nao-root.\n- [ ] Diferenciar liveness de readiness e descrever o efeito de cada falha no balanceador.\n- [ ] Explicar como promover o mesmo digest de imagem entre staging e producao.\n- [ ] Listar riscos de incluir segredos ou ferramentas de debug na camada final da imagem.\n- [ ] Configurar limites de memoria do container compativeis com o heap e metaspace da JVM.",
+      "Referencias": "- Docker Docs: best practices for writing Dockerfiles e multi-stage builds.\n- Kubernetes Docs: configure liveness, readiness and startup probes e resource management.\n- GitHub Actions Docs: workflows, cache e ambientes protegidos.\n- OWASP Container Security Cheat Sheet: non-root, image scanning e segredos."
+    },
+    "questions": [
+      {
+        "text": "Por que copiar pom.xml antes de src em um Dockerfile de Maven?",
+        "options": [
+          "Para reaproveitar o cache de camadas de dependencias quando so o codigo-fonte muda",
+          "Para impedir que o Maven baixe dependencias durante o build",
+          "Para que o JAR final seja gerado dentro da camada do sistema operacional",
+          "Para desativar a resolucaoo de versoes transitivas"
+        ],
+        "correctIndex": 0,
+        "explanation": "Camadas posteriores sao invalidadas quando uma anterior muda; separar dependencias acelera builds incrementais.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual e a funcao do readiness probe em um orquestrador?",
+        "options": [
+          "Decidir se o container esta apto a receber trafego do balanceador",
+          "Reiniciar o container sempre que o processo consome memoria",
+          "Baixar novas imagens do registro antes do deploy",
+          "Executar migracoes de schema no banco de dados"
+        ],
+        "correctIndex": 0,
+        "explanation": "Readiness remove o pod dos endpoints enquanto a aplicacao nao esteja pronta; liveness cuida de reinicio.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual pratica reduz a superficie de ataque de uma imagem de producao?",
+        "options": [
+          "Multi-stage build com JRE enxuto e execucao como usuario nao-root",
+          "Instalar compilador, shell root e ferramentas de debug na camada final",
+          "Usar a tag latest para receber correcoes automaticamente",
+          "Armazenar tokens de producao em variaveis embutidas na imagem"
+        ],
+        "correctIndex": 0,
+        "explanation": "Menos pacotes e sem privilegios de root reduzem o que um atacante pode explorar ou alterar.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Por que promover o mesmo digest de imagem entre staging e producao?",
+        "options": [
+          "Garante que o artefato testado e exatamente o mesmo que sera executado em producao",
+          "Permite compilar com versoes diferentes de JDK em cada ambiente",
+          "Obriga o CI a repetir todos os testes apenas em producao",
+          "Substitui a necessidade de health checks"
+        ],
+        "correctIndex": 0,
+        "explanation": "Promover por digest elimina divergencia de build e torna o deploy rastreavel e reversivel.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "O que acontece quando uma JVM dentro de um container excede o limite de memoria do cgroup?",
+        "options": [
+          "O kernel pode encerrar o processo com OOMKill",
+          "O container duplica automaticamente o limite de RAM",
+          "O GC e desativado e a memoria e liberada pelo orquestrador",
+          "O deploy e cancelado sem impacto no processo em execucao"
+        ],
+        "correctIndex": 0,
+        "explanation": "Cgroups impoem limites reais; flags de heap da JVM devem ser dimensionadas abaixo do limite do container.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual risco de usar liveness probe com threshold agressivo em horario de pico?",
+        "options": [
+          "Reiniciar instancias ainda saudaveis mas lentas, amplificando a sobrecarga",
+          "Impedir a publicacao de novas imagens no registro",
+          "Fazer o banco perder replicas automaticamente",
+          "Desabilitar a autenticacao dos endpoints"
+        ],
+        "correctIndex": 0,
+        "explanation": "Liveness deve detectar travamento real, nao latencia temporaria; readiness e o mecanismo para tirar trafego.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Como evitar que credenciais de producao vazem pelo historico da imagem?",
+        "options": [
+          "Fornecer segredos em tempo de execucao via cofre/orquestrador e nunca COPY de arquivos .env",
+          "Apagar o arquivo de segredos em um RUN posterior do Dockerfile",
+          "Codificar o segredo em base64 dentro de ENV",
+          "Confiar que o registro privado impede engenharia reversa das camadas"
+        ],
+        "correctIndex": 0,
+        "explanation": "Camadas anteriores continuam recuperaveis mesmo apos remocao; segredos precisam ficar fora da imagem.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual etapa do pipeline de CI deve rodar antes de publicar a imagem no registro?",
+        "options": [
+          "Build, testes automatizados e scan de vulnerabilidades da imagem",
+          "Deploy direto em producao sem validacao",
+          "Rotacao manual de credenciais do banco",
+          "Exclusao de tags antigas em todos os ambientes"
+        ],
+        "correctIndex": 0,
+        "explanation": "Publicar somente artefatos validados evita promover imagens quebradas ou vulneraveis.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      }
+    ],
+    "flashcards": [
+      {
+        "front": "O que um build multi-stage resolve em um Dockerfile de backend?",
+        "back": "Separa ferramentas de compilacao do runtime final, produzindo imagem menor e com menos dependencias e privilegios.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Como liveness e readiness diferem no tratamento de trafego?",
+        "back": "Readiness controla presenca nos endpoints do balanceador; liveness decide reiniciar o container travado.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Por que nao apagar um segredo em uma camada posterior do Dockerfile?",
+        "back": "A camada anterior permanece no historico da imagem e o segredo continua recuperavel por quem obtiver a imagem.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "O que significa promover uma imagem por digest?",
+        "back": "Usar o identificador criptografico imutavel do artefato testado, garantindo que producao execute exatamente o mesmo conteudo.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Por que o ORDER de COPY importa para o cache do docker build?",
+        "back": "Copiar arquivos estaveis (como pom.xml) antes dos arquivos frequentemente alterados preserva camadas reutilizaveis.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      }
+    ],
+    "exercises": [
+      {
+        "title": "Refatorar Dockerfile para multi-stage e non-root",
+        "description": "Um Dockerfile single-stage usa maven:3.9-eclipse-temurin-21, roda como root e copia todo o repositorio antes de baixar dependencias. Reescreva em multi-stage com cache de dependencias e usuario nao-root.",
+        "starterCode": "FROM maven:3.9-eclipse-temurin-21\\nCOPY . .\\nRUN mvn package\\nCMD [\\\"java\\\", \\\"-jar\\\", \\\"/app.jar\\\"]\\n",
+        "solution": "Stage build: WORKDIR /app, COPY pom.xml ., RUN mvn dependency:go-offline, COPY src ./src, RUN mvn -DskipTests package.\\nStage runtime: FROM eclipse-temurin:21-jre-alpine, criar usuario app, USER app,\\nCOPY --from=build /app/target/app.jar /app/app.jar, ENTRYPOINT java -jar /app/app.jar.",
+        "difficulty": "MEDIUM",
+        "category": "pratica-guiada"
+      },
+      {
+        "title": "Dimensionar probes e limites para um servico Spring Boot",
+        "description": "Defina readiness, liveness e limites de memoria para um container que sobe em 20 segundos e tem picos de 800ms de latencia, explicando o risco de configurar liveness igual a readiness.",
+        "starterCode": "resources: {}\\nlivenessProbe: {}\\nreadinessProbe: {}\\n",
+        "solution": "readiness: GET /actuator/health/readiness com initialDelaySeconds=10 e periodSeconds=5;\\nliveness: GET /actuator/health/liveness com initialDelaySeconds=40 e failureThreshold=3;\\nlimits.memory=1Gi com JAVA_MAX_HEAP_SIZE ~= 512m/768m.\\nLiveness agressiva durante pico de 800ms reiniciaria pods saudaveis e pioraria a carga.",
+        "difficulty": "MEDIUM",
+        "category": "pratica-guiada"
+      }
+    ]
+  },
+  {
+    "title": "Git e fluxo de trabalho",
+    "roadmapSlug": "backend",
+    "docsUrl": "https://git-scm.com/book/en/v2",
+    "sections": {
+      "Visao geral": "Git armazena o historico como um grafo de commits imutaveis, cada um apontando para uma arvore de arquivos e para seus pais. Branches sao apenas ponteiros moveis; merge cria um commit de uniao com dois pais, enquanto rebase reaplica commits sobre uma nova base, reescrevendo hashes. Entender esse modelo evita perder trabalho em conflitos, force push e recuperacao de commits via reflog, e permite escolher o fluxo de branch e pull request adequado ao time.",
+      "Conceitos-chave": "- **Objetos blob, tree e commit**: Blob guarda bytes, tree organiza caminhos e modes, commit liga arvore, pais, autor e mensagem.\n- **Indice (staging area)**: Area intermediaria entre worktree e repositorio que define exatamente o que entrara no proximo commit.\n- **Branch e HEAD**: Branch e um ponteiro para commit; HEAD aponta para a branch ou diretamente para um commit destacado.\n- **Merge vs rebase**: Merge preserva o grafo original com commit de uniao; rebase copia commits para uma nova base linear.\n- **Reflog**: Registro local de movimentacoes de HEAD e branches, util para recuperar commits aparentemente perdidos.\n- **Pull request**: Mecanismo de revisao e integracao que compara duas branches antes de aceitar alteracoes na principal.",
+      "Funcionamento interno": "Ao executar git commit, o Git grava objetos comprimidos e enderecados por conteudo em .git/objects, calculando o SHA-1 do conteudo. O indice mantem entradas com hash, modo e timestamp; git add atualiza esse indice a partir do worktree. git merge calcula a base comum mais proxima (merge-base) e combina as duas linhas; se as mesmas linhas divergem, marca conflitos no arquivo e exige resolucao manual seguida de git add e git commit. git rebase enumera os commits da branch atual ausentes na base, os reaplica um a um e move o ponteiro da branch. Como os hashes mudam, rebase de commits ja publicados exige coordenacao com o time.",
+      "Exemplo pratico": "```bash\ngit switch -c feature/pagamentos\ngit add src/Pagamento.java && git commit -m 'feat: validar valor do pagamento'\ngit fetch origin && git rebase origin/master\ngit push --force-with-lease origin feature/pagamentos\n```\n\nO fluxo cria uma branch isolada, registra commits atomicos, atualiza a base com rebase local e publica com --force-with-lease, que so aceita a atualizacao se o ponteiro remoto ainda for o esperado, protegendo commits de outras pessoas.",
+      "Boas praticas": "1. Mantenha commits pequenos e com mensagem em Conventional Commits descrevendo a intencao.\n2. Sincronize com a branch base antes de abrir pull request e rode a suite de testes localmente.\n3. Prefira --force-with-lease a --force ao atualizar uma branch propria ja enviada.\n4. Use .gitignore para artefatos de build, segredos e arquivos gerados pelo ambiente local.\n5. Revise diffs com git diff --check e evite misturar refatoracao e mudanca de comportamento.",
+      "Erros comuns": "- Executar git rebase ou reset --hard sobre commits compartilhados sem avisar o time.\n- Commitar arquivos .env ou chaves privadas e depois apenas remove-los do HEAD sem rotacionar a credencial.\n- Resolver conflito aceitando a propria versao sem revisar a intencao da outra branch.\n- Trabalhar diretamente na branch principal protegida e criar historico nao revisado.\n- Usar git add . sem inspecionar o que esta sendo incluido no indice.",
+      "Pontos-chave de revisao": "- [ ] Explicar a diferenca entre worktree, indice e repositorio no ciclo de um commit.\n- [ ] Decidir quando merge e mais seguro que rebase em branch compartilhada.\n- [ ] Recuperar um commit descartado usando git reflog e git switch -c.\n- [ ] Descrever como --force-with-lease difere de --force na protecao do remoto.\n- [ ] Listar os passos para resolver conflito de merge sem perder alteracoes de nenhum lado.",
+      "Referencias": "- Pro Git (capitulos 1 a 3): modelo de objetos, branches e fluxos de colaboracao.\n- Documentacao oficial do Git: git-rebase, git-merge e git-reflog.\n- GitHub Docs: sobre pull requests e protecao de branches.\n- Conventional Commits: especificacao para mensagens de commit legiveis."
+    },
+    "questions": [
+      {
+        "text": "O que exatamente e o indice (staging area) no Git?",
+        "options": [
+          "Area intermediaria que registra o snapshot que entrara no proximo commit",
+          "Copia remota usada apenas durante git clone",
+          "Registro de conflitos gerados por git mergetool",
+          "Lista de tags ordenadas por data de criacao"
+        ],
+        "correctIndex": 0,
+        "explanation": "git add atualiza o indice; git commit cria o objeto commit a partir do conteudo do indice, nao necessariamente do worktree.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual diferenca fundamental entre git merge e git rebase?",
+        "options": [
+          "Merge cria commit de uniao preservando historico; rebase reaplica commits sobre outra base",
+          "Merge so funciona localmente; rebase so funciona com branches remotas",
+          "Merge reescreve hashes; rebase nunca altera hashes",
+          "Merge apaga a branch fonte; rebase a mantem"
+        ],
+        "correctIndex": 0,
+        "explanation": "Rebase gera novos commits com novos hashes, por isso nao deve reescrever historico ja compartilhado.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual opcao protege melhor uma branch propria ja enviada ao reescrever seu historico?",
+        "options": [
+          "git push --force-with-lease",
+          "git push --force",
+          "git push --tags",
+          "git push --set-upstream"
+        ],
+        "correctIndex": 0,
+        "explanation": "--force-with-lease verifica se o ref remoto continua no valor esperado antes de sobrescrever, evitando destruir commits de terceiros.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Como recuperar um commit que parecia ter sido perdido apos git reset --hard?",
+        "options": [
+          "Consultar git reflog e criar branch ou checkout apontando para o hash anterior",
+          "Executar git gc --prune=now para reconstruir o historico",
+          "Recriar o repositorio com git init e reimportar arquivos",
+          "Usar git stash pop, pois reset --hard salva automaticamente no stash"
+        ],
+        "correctIndex": 0,
+        "explanation": "O reflog mantem referencias locais de movimentacoes de HEAD por um periodo, permitindo recuperar o SHA do commit.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "O que git merge-base calcula?",
+        "options": [
+          "O ancestor comum mais proximo das duas branches envolvidas no merge",
+          "O commit mais recente de toda a historia do repositorio",
+          "A soma de linhas adicionadas entre dois commits",
+          "O hash do maior blob armazenado no indice"
+        ],
+        "correctIndex": 0,
+        "explanation": "A base comum e usada pelo merge de tres vias para determinar o que cada lado alterou.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual pratica evita vazamento de segredos ao usar Git em um projeto backend?",
+        "options": [
+          "Manter segredos fora do repositorio em cofre ou variaveis de ambiente e rotacionar credenciais expostas",
+          "Adicionar o arquivo .env ao .gitignore depois de te-lo commitado",
+          "Codificar a senha em base64 dentro do application.properties",
+          "Usar git rebase para reescrever o commit sem rotacionar a chave"
+        ],
+        "correctIndex": 0,
+        "explanation": "Remover o arquivo do HEAD nao apaga o objeto do historico; credencial exposta precisa ser rotacionada.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Em um fluxo de pull request, qual sequencia reduz conflitos e surpresas na integracao?",
+        "options": [
+          "Atualizar a branch base, resolver conflitos localmente, rodar testes e abrir PR",
+          "Abrir PR antes de atualizar e resolver conflitos diretamente na branch principal",
+          "Fazer merge da principal sem rodar testes e corrigir depois na producao",
+          "Rebasear a branch principal sobre a feature para manter o grafo linear"
+        ],
+        "correctIndex": 0,
+        "explanation": "Sincronizar com a base e validar antes do PR mantem a branch principal estavel e a revisao previsivel.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "O que HEAD representa quando o repositorio esta em estado detached?",
+        "options": [
+          "Um ponteiro direto para um commit especifico, sem branch associada",
+          "Um ponteiro para o ultimo tag anotado do repositorio",
+          "O estado do indice antes de git add",
+          "A ultima branch excluida pelo coletor de lixo"
+        ],
+        "correctIndex": 0,
+        "explanation": "HEAD detachado aponta diretamente para um SHA; novos commits nao movem nenhuma branch ate que uma seja criada.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      }
+    ],
+    "flashcards": [
+      {
+        "front": "Quais sao os tres areas de trabalho principais do Git?",
+        "back": "Worktree (arquivos editaveis), indice/staging (snapshot preparado) e repositorio (.git/objects com commits e arvores).",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Por que nao devemos rebasear commits ja publicados em branch compartilhada?",
+        "back": "Porque o rebase cria novos hashes e obriga todos os colaboradores a reconciliar historicos divergentes.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "O que faz git push --force-with-lease?",
+        "back": "Atualiza o ref remoto apenas se ele ainda apontar para o commit esperado localmente, protegendo trabalho alheio.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Como o Git resolve merge de tres vias?",
+        "back": "Compara base comum, versao local e versao remota; alteracoes em linhas distintas sao combinadas e divergencias viram conflito.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Para que serve git reflog?",
+        "back": "Registra movimentacoes de HEAD e refs no repositorio local, permitindo recuperar commits apos reset ou rebase.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      }
+    ],
+    "exercises": [
+      {
+        "title": "Resolver conflito de merge preservando ambas as mudancas",
+        "description": "Descreva o procedimento completo para resolver um conflito entre feature e master quando ambas alteraram o mesmo metodo, incluindo comandos e verificacao final.",
+        "starterCode": "$ git switch feature\n$ git merge master\n# CONFLICT (content)\n",
+        "solution": "1) Inspecionar git diff e as duas secoes do conflito.\n2) Editar o arquivo combinando a logica das duas branches.\n3) git add <arquivo> && git commit.\n4) Rodar mvn test antes de abrir PR.\nNunca usar 'git checkout --ours' as cegas.",
+        "difficulty": "MEDIUM",
+        "category": "pratica-guiada"
+      },
+      {
+        "title": "Recuperar commit apos reset --hard",
+        "description": "Um desenvolvedor executou git reset --hard HEAD~2 em uma branch local e quer restaurar exatamente os dois commits removidos. Escreva os comandos seguros.",
+        "starterCode": "$ git reflog\n",
+        "solution": "$ git reflog\n# localizar o SHA do commit anterior ao reset\n$ git switch -c recuperacao <SHA>\n$ git diff master..recuperacao\n# so depois integrar com merge ou cherry-pick revisado",
+        "difficulty": "MEDIUM",
+        "category": "pratica-guiada"
+      }
+    ]
+  },
+  {
+    "title": "HTTP, DNS e redes",
+    "roadmapSlug": "backend",
+    "docsUrl": "https://developer.mozilla.org/en-US/docs/Web/HTTP",
+    "sections": {
+      "Visao geral": "No ciclo de uma requisicao web do backend, o cliente primeiro resolve o nome do host via DNS, estabelece uma conexao TCP (ou QUIC em HTTP/3), negocia TLS e so depois envia a linha de requisicao, cabecalhos e corpo HTTP. Cada camada adiciona sua propia cabecalho e pode falhar isoladamente: NXDOMAIN, connection refused, handshake TLS invalido, 408, 429 ou 502. Dominar essa cadeia permite classificar incidentes por camada em vez de tentar correcoes as cegas.",
+      "Conceitos-chave": "- **Resolucao DNS recursiva**: O resolvedor consulta raiz, TLD e autoritativa, respeitando TTL; cached entries podem mascarar mudancas recentes.\n- **TCP e handshake**: SYN, SYN-ACK, ACK establish a conexao com controle de fluxo e retransmissao; UDP nao garante entrega.\n- **Cifra e autenticacao TLS 1.3**: Autentica o servidor por certificado assinado por CA, negocia chaves efimeras e cifra o canal HTTP.\n- **Metodos e semantica**: GET e HEAD sao seguros e cacheaveis; PUT e DELETE devem ser idempotentes; POST cria ou dispara acao.\n- **Status HTTP**: 2xx confirma sucesso, 3xx indica redirecionamento, 4xx fault do cliente e 5xx fault do servidor ou gateway.\n- **Cabecalhos de cache**: Cache-Control, ETag, Last-Modified e Vary definem revalidacao e evitam servir resposta errada a outro usuario.",
+      "Funcionamento interno": "Ao receber https://api.exemplo.com/v1/pedidos, o sistema operacional consulta /etc/hosts e o resolver DNS, obtendo um endereco IP. O cliente abre socket TCP na porta 443, executa o handshake TLS verificando cadeia de certificados, hostname e validade, e envia a requisicao HTTP/1.1 ou HTTP/2 com Host, Accept, Authorization e body. Proxy reverso e load balancer podem terminar TLS e repassar X-Forwarded-For. O backend processa, devolve status, headers e payload; Connection: keep-alive reutiliza o socket. Timeouts de conexao e de leitura evitam threads presas em peers lentos.",
+      "Exemplo pratico": "```bash\ndig +short api.exemplo.com A\ncurl -v --max-time 5 -H 'Accept: application/json' https://api.exemplo.com/v1/pedidos\nopenssl s_client -connect api.exemplo.com:443 -servername api.exemplo.com </dev/null\n```\n\nO `dig` isola a camada DNS e mostra o TTL; `curl -v` exibe DNS, TCP, TLS e cabecalhos trocados com o servidor; `openssl s_client` confirma qual certificado foi apresentado na negociacao. Rodar os tres comandos em sequencia localiza a camada exata de uma falha de conectividade.",
+      "Boas praticas": "1. Defina timeouts de conexao e leitura em todo cliente HTTP e propague o prazo entre servicos.\n2. Use HTTPS em todas as rotas internas e externas, com certificados renovados automaticamente.\n3. Prefira idempotencia em PUT/DELETE e inclua Idempotency-Key em POST de efeitos criticos.\n4. Configure Cache-Control e ETag por recurso, separando dados publicos de respostas autenticadas.\n5. Registre status, latencia e tamanho da resposta com correlacao por request id no gateway.",
+      "Erros comuns": "- Culpar o servidor por erro 502 quando a causa real e DNS expirado ou upstream sem health check.\n- Confiar em IP fixo de balanceador sem considerar TTL de DNS e failover multi-regiao.\n- Ignorar Vary: Authorization e vazar resposta cacheada de um usuario para outro.\n- Usar POST para consultas cacheaveis, perdendo reuso de CDN e ficando vulneravel a duplicidade.\n- Deixar conexoes keep-alive sem limite de tempo ocioso e esgotar o pool de sockets.",
+      "Pontos-chave de revisao": "- [ ] Desenhar a sequencia DNS -> TCP -> TLS -> HTTP e apontar onde cada status pode nascer.\n- [ ] Distinguir metodos seguros, idempotentes e nao idempotentes com exemplos de endpoints reais.\n- [ ] Explicar como Cache-Control, ETag e Vary interagem em respostas autenticadas.\n- [ ] Interpretar a saida de curl -v e dig para diagnosticar uma falha de producao.\n- [ ] Listar timeouts e retries seguros para uma chamada entre dois servicos internos.",
+      "Referencias": "- MDN HTTP Overview: metodos, status codes, cabecalhos e arquitetura de mensagens.\n- RFC 9110 (HTTP Semantics): definicao normativa de idempotencia, cache e condicoes.\n- Cloudflare Learning DNS: resolucao recursiva, tipos de registro e TTL.\n- RFC 8446 (TLS 1.3): handshake, autenticacao de servidor e segredo compartilhado."
+    },
+    "questions": [
+      {
+        "text": "Em uma chamada HTTPS que falha com NXDOMAIN, qual camada deve ser investigada primeiro?",
+        "options": [
+          "Resolucao DNS do nome do host, pois o endereco IP nao foi obtido",
+          "Handshake TLS, pois o certificado foi rejeitado",
+          "Corpo da resposta HTTP, pois o JSON veio malformado",
+          "Pool de conexoes do banco de dados do backend"
+        ],
+        "correctIndex": 0,
+        "explanation": "NXDOMAIN e retornado pelo DNS quando o nome nao possui registro, antes de existir socket TCP ou requisicao HTTP.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual combinacao de metodos HTTP e correta quanto a seguranca e idempotencia?",
+        "options": [
+          "GET e seguro; PUT e DELETE sao idempotentes",
+          "GET e idempotente; POST tambem e seguro",
+          "POST e seguro; PATCH e sempre idempotente",
+          "DELETE e seguro; HEAD modifica estado"
+        ],
+        "correctIndex": 0,
+        "explanation": "GET/HEAD nao alteram recurso; PUT e DELETE produzem o mesmo estado final quando repetidos, ao contrario de POST.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "O que o cabecalho Vary: Authorization evita em uma resposta cacheada?",
+        "options": [
+          "Que um cache sirva a resposta de um usuario autenticado a outro com credenciais diferentes",
+          "Que o servidor rejeite requisicoes sem certificado TLS",
+          "Que o DNS devolva registros A e AAAA em ordem diferente",
+          "Que o TCP retransmita segmentos fora de ordem"
+        ],
+        "correctIndex": 0,
+        "explanation": "Vary faz o cache considerar o cabecalho Authorization como parte da chave de variacao da representacao.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual e a ordem correta dos eventos em uma requisicao HTTPS nova?",
+        "options": [
+          "DNS -> TCP -> TLS -> requisicao HTTP",
+          "TLS -> DNS -> HTTP -> TCP",
+          "HTTP -> TLS -> DNS -> TCP",
+          "TCP -> HTTP -> DNS -> TLS"
+        ],
+        "correctIndex": 0,
+        "explanation": "O cliente resolve o nome, abre o socket TCP, negocia TLS e somente depois escreve a requisicao HTTP.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Um gateway devolve 502 Bad Gateway. O que essa resposta indica com mais precisao?",
+        "options": [
+          "O gateway recebeu resposta invalida ou falhou ao contatar o upstream",
+          "O cliente enviou sintaxe HTTP invalida",
+          "O recurso foi movido permanentemente para outra URL",
+          "O cliente nao apresentou token de autenticacao"
+        ],
+        "correctIndex": 0,
+        "explanation": "5xx indica falha no lado do servidor; 502 especificamente aponta problema entre proxy/gateway e o servico de origem.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual pratica reduz o risco de duplicar um pedido quando um cliente HTTP reenvia POST apos timeout?",
+        "options": [
+          "Enviar uma chave Idempotency-Key e registrar o resultado da primeira requisicao",
+          "Trocar o metodo para GET mantendo o mesmo corpo JSON",
+          "Desativar keep-alive e abrir uma nova conexao TCP a cada tentativa",
+          "Aumentar o TTL do registro DNS do dominio"
+        ],
+        "correctIndex": 0,
+        "explanation": "A chave de idempotencia permite ao servidor reconhecer a repeticao e devolver a resposta original sem reprocessar.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Por que TTL baixo em registros DNS de um load balancer facilita failover?",
+        "options": [
+          "Porque resolvedores e clientes voltam a consultar o nome mais cedo e obtem o novo IP",
+          "Porque o handshake TLS e renegociado com mais rapidez",
+          "Porque o HTTP/2 multiplexa mais streams na mesma conexao",
+          "Porque o certificado passa a ser validado a cada requisicao"
+        ],
+        "correctIndex": 0,
+        "explanation": "O TTL controla quanto tempo a resolucao pode ficar em cache; valores baixos reduzem a janela de IP obsoleto.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual comando investiga especificamente a cadeia de certificados apresentada por um host?",
+        "options": [
+          "openssl s_client -connect host:443 -servername host",
+          "dig +short host MX",
+          "curl -X DELETE https://host",
+          "ping -c 3 host"
+        ],
+        "correctIndex": 0,
+        "explanation": "openssl s_client abre a conexao TLS e imprime a cadeia de certificados, assunto, emissor e validade.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      }
+    ],
+    "flashcards": [
+      {
+        "front": "O que NXDOMAIN indica na resolucao de um host de API?",
+        "back": "O nome consultado nao possui registro no DNS autoritativo; nao ha IP para abrir conexao TCP.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Diferencie timeout de conexao de timeout de leitura em um cliente HTTP.",
+        "back": "Timeout de conexao limita o estabelecimento do socket; timeout de leitura limita a espera por resposta apos enviar a requisicao.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Quais metodos HTTP sao considerados idempotentes por especificacao?",
+        "back": "GET, HEAD, PUT, DELETE, OPTIONS e TRACE; POST e PATCH nao tem garantia geral de idempotencia.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Para que serve ETag em uma resposta HTTP?",
+        "back": "Identificador de versao do recurso usado com If-None-Match para revalidacao e resposta 304 Not Modified.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "O que acontece no handshake TLS 1.3 antes da primeira requisicao HTTP?",
+        "back": "Cliente e servidor negociam versao e cifras, autenticam o certificado e derivam chaves de sessao para cifrar o canal.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      }
+    ],
+    "exercises": [
+      {
+        "title": "Diagnosticar falha de API por camadas",
+        "description": "Uma chamada a https://api.exemplo.com/v1/pedidos falha intermitentemente. Escreva a sequencia de comandos para separar DNS, conectividade TCP, certificado TLS e status HTTP, e descreva o que cada saida prova.",
+        "starterCode": "# Complete os comandos de diagnostico\n",
+        "solution": "dig +short api.exemplo.com A\nnc -vz api.exemplo.com 443\nopenssl s_client -connect api.exemplo.com:443 -servername api.exemplo.com </dev/null\ncurl -v --max-time 5 https://api.exemplo.com/v1/pedidos\n# Cada etapa isola DNS, porta, TLS e semantica HTTP.",
+        "difficulty": "MEDIUM",
+        "category": "pratica-guiada"
+      },
+      {
+        "title": "Revisar politica de cache e idempotencia",
+        "description": "Desenhe cabecalhos para GET /api/produtos/{id} publico e para POST /api/pedidos que cria pedido, definindo cache, revalidacao e protecao contra reenvio duplicado.",
+        "starterCode": "GET /api/produtos/42\nHTTP/1.1\n",
+        "solution": "GET /api/produtos/42 -> Cache-Control: public, max-age=60\nETag: \"v3\"\nPOST /api/pedidos -> Idempotency-Key: <uuid>, Location: /api/pedidos/123, status 201\n# Nunca cachear a resposta autenticada sem Vary: Authorization.",
+        "difficulty": "MEDIUM",
+        "category": "pratica-guiada"
+      }
+    ]
+  },
+  {
+    "title": "Java moderno e orientacao a objetos",
+    "roadmapSlug": "backend",
+    "docsUrl": "https://dev.java/learn/",
+    "sections": {
+      "Visao geral": "Java moderno combina tipagem estatica e bytecode na JVM com recursos que reduzem cerimonia: records para agregados imutaveis, sealed classes para hierarquias fechadas, generics para seguranca de tipo em colecoes, Optional para ausencia explicita e streams para transformacoes declarativas. A orientacao a objetos continua apoiada em encapsulamento, polimorfismo e composicao, mas a imutabilidade e a injecao de dependencia tornam o codigo mais previsivel e mais facil de testar em servicos concorrentes.",
+      "Conceitos-chave": "- **Record**: Classe imutavel com componentes final, construtor canonico, acessores, equals, hashCode e toString gerados.\n- **Sealed class/interface**: Restringe quais tipos podem implementar ou estender a hierarquia, permitindo exhaustive pattern matching.\n- **Generics e type erasure**: Parametros de tipo sao verificados em compilacao e apagados em runtime, com wildcards ? extends e ? super.\n- **Optional**: Container de valor possivelmente ausente que obriga o chamador a tratar o caso vazio explicitamente.\n- **Encapsulamento**: Estado privado exposto por comportamento, preservando invariantes independentemente da implementacao.\n- **Composicao sobre heranca**: Delegar a colaboradores reduz acoplamento e evita a fragilidade de hierarquias profundas.",
+      "Funcionamento interno": "O javac compila classes em bytecode .class executado pela JVM, que verifica tipos, carrega classes por class loader e compila metodos quentes via JIT. A memoria se divide em heap (objetos), stack de threads (frames e variaveis locais) e metaspace (metadados); o coletor de lixo reclama objetos sem referencia alcancavel. Records geram campos final e metodos no bytecode, enquanto lambdas usam invokedynamic. Generics sao checados pelo compilador e sofrem erasure, motivo pelo qual T.class nao existe em runtime e exige Class<T> explicito em APIs de desserializacao.",
+      "Exemplo pratico": "```java\npublic sealed interface Pagamento permits Pix, Cartao {}\npublic record Pix(String chave, long centavos) implements Pagamento {\n    public Pix {\n        if (chave == null || chave.isBlank() || centavos <= 0) {\n            throw new IllegalArgumentException(\"pix invalido\");\n        }\n    }\n}\nlong valor(Pagamento p) = switch (p) { case Pix x -> x.centavos(); case Cartao c -> c.centavos(); };\n```\n\nO construtor canonico do record valida invariantes antes da atribuicao dos campos final; a interface sealed permite que o switch cubra todos os subtipos sem branch default.",
+      "Boas praticas": "1. Prefira records imutaveis para DTOs e value objects de dominio com validacao no construtor.\n2. Feche hierarquias com sealed quando o conjunto de variantes e conhecido e estavel.\n3. Use List.copyOf/Map.copyOf ao expor colecoes internas para impedir mutacao externa.\n4. Trate Optional como valor de retorno, nunca como campo de entidade nem parametro de metodo.\n5. Injete dependencias por construtor e mantenha classes de dominio livres de anotacoes de framework.",
+      "Erros comuns": "- Retornar a lista interna mutavel de um agregado e permitir que clientes quebrem invariantes.\n- Comparar valores com == em vez de equals em objetos ou usar double para valores monetarios.\n- Abusar de Optional.get() sem isPresent, trocando NullPointerException por NoSuchElementException.\n- Criar herancas profundas para reutilizar pequenos trechos de codigo em vez de compor colaboradores.\n- Ignorar type erasure e esperar que List<String> e List<Integer> tenham classes distintas em runtime.",
+      "Pontos-chave de revisao": "- [ ] Justificar onde um record substitui uma classe mutavel com getters/setters.\n- [ ] Explicar como sealed interfaces permitem pattern matching exhaustivo.\n- [ ] Distinguir CHECKED e UNCHECKED exceptions e quando converter uma na outra na fronteira da API.\n- [ ] Identificar riscos de emprestar colecoes mutaveis de um objeto de dominio.\n- [ ] Descrever o efeito de type erasure em sobrecargas de metodos com generics.",
+      "Referencias": "- Dev.java: tutorial de records, sealed classes, pattern matching e generics.\n- Effective Java (Joshua Bloch): itens sobre imutabilidade, equals/hashCode e composicao.\n- JEP 409 (Sealed Classes) e JEP 441 (Pattern Matching for switch).\n- Oracle Java Language Specification: capitulos sobre tipos genericos e erasure."
+    },
+    "questions": [
+      {
+        "text": "Qual caracteristica garante que um record Java nao tenha seus componentes alterados apos construcao?",
+        "options": [
+          "Campos final gerados com acessores sem setters e construtor canonico unico",
+          "Anotacao @Immutable verificada pela JVM em tempo de execucao",
+          "Uso obrigatorio de synchronized em todos os metodos gerados",
+          "Armazenamento dos componentes em metaspace instead of heap"
+        ],
+        "correctIndex": 0,
+        "explanation": "Record gera campos private final e nao produz setters; colecoes componentes ainda exigem copia defensiva.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Para que serve uma interface sealed em Java moderno?",
+        "options": [
+          "Restringir os tipos permitidos a implementa-la e habilitar switch exhaustivo",
+          "Impedir que a interface tenha metodos default",
+          "Tornar todas as implementacoes automaticamente serializaveis",
+          "Executar metodos em thread virtual dedicada"
+        ],
+        "correctIndex": 0,
+        "explanation": "O modulo permits lista as implementacoes autorizadas, permitindo cobertura exhaustiva sem default.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "O que e type erasure em generics Java?",
+        "options": [
+          "A remocao dos parametros de tipo pelo compilador, mantendo verificacao estatica antes da execucao",
+          "A conversao automatica de List em array primitivo",
+          "A substituicao de todos os generics por Object no codigo-fonte",
+          "A eliminacao de imports nao usados durante o build"
+        ],
+        "correctIndex": 0,
+        "explanation": "Em runtime a classe e a mesma para List<String> e List<Integer>; checagens ocorrem em compilacao.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual uso de Optional e considerado adequado em uma API Java?",
+        "options": [
+          "Tipo de retorno para representar ausencia legitima de um valor",
+          "Campo persistido em uma entidade JPA para coluna nullable",
+          "Parametro obrigatorio de um metodo de dominio",
+          "Substituto de colecao vazia em listas de resultados"
+        ],
+        "correctIndex": 0,
+        "explanation": "Optional foi desenhado para retorno; para colecoes prefira lista vazia e para persistencia use campos nullable.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual problema uma classe de dominio sofre ao expor diretamente sua List<Item> interna?",
+        "options": [
+          "Clientes podem adicionar ou remover itens e violar invariantes do agregado",
+          "A lista deixa de suportar iteracao com for-each",
+          "O compilador passa a exigir synchronized no getter",
+          "A JVM desativa o coletor de lixo para a lista"
+        ],
+        "correctIndex": 0,
+        "explanation": "Expor a referencia mutavel permite alterar estado sem passar pelos metodos que validam regras de negocio.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual alternativa reduz acoplamento quando duas classes precisam de comportamento compartilhado?",
+        "options": [
+          "Compor um colaborador injetado em vez de criar heranca profunda",
+          "Copiar os metodos para cada classe para evitar dependencias",
+          "Transformar todas as classes em static utility classes",
+          "Usar reflexao para chamar metodos privados da outra classe"
+        ],
+        "correctIndex": 0,
+        "explanation": "Composicao mantem fronteiras explicitas e evita fragilidade de hierarquias rigidas.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Onde a verificacao de invariantes deve ocorrer em um value object imutavel?",
+        "options": [
+          "No construtor canonico, antes de concluir a atribuicao dos campos",
+          "Apenas na camada de controller ao receber JSON",
+          "Em um metodo validate() que o chamador deve lembrar de invocar",
+          "Somente no banco de dados por constraint SQL"
+        ],
+        "correctIndex": 0,
+        "explanation": "Validar no construtor garante que nenhuma instancia invalida possa existir, independentemente da origem.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual afirmativa sobre lambdas e invokedynamic e correta?",
+        "options": [
+          "Lambdas sao compiladas para invokedynamic permitindo implementacao flexivel pela JVM",
+          "Lambdas sempre criam uma classe anonima concreta por ponto de codigo",
+          "Lambdas so podem ser usadas em interfaces com varios metodos abstratos",
+          "Lambdas desabilitam o JIT e impedem otimizacao"
+        ],
+        "correctIndex": 0,
+        "explanation": "A JVM usa invokedynamic para ligar a funcionalidade de forma eficiente e evolutiva.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      }
+    ],
+    "flashcards": [
+      {
+        "front": "O que o construtor canonico de um record garantir?",
+        "back": "E o unico ponto de inicializacao dos componentes, ideal para validar invariantes antes de criar a instancia imutavel.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Quando usar sealed classes?",
+        "back": "Quando todas as variantes de um dominio sao conhecidas e o codigo se beneficia de switch exhaustivo.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Por que nao usar Optional como campo de entidade JPA?",
+        "back": "Optional nao e serializavel nem pensado para persistencia; use coluna nullable e converta na fronteira da consulta.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "O que significa programar para interfaces em vez de implementacoes?",
+        "back": "Depor de contratos abstratos para permitir troca de implementacao e testes com mocks sem alterar consumidores.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Qual a diferenca entre polimorfismo e sobrecarga?",
+        "back": "Polimorfismo despacha comportamento em runtime pelo tipo dinamico; sobrecarga e resolvida em tempo de compilacao pelos argumentos.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      }
+    ],
+    "exercises": [
+      {
+        "title": "Modelar value object imutavel com validacao",
+        "description": "Crie um record Dinheiro com moeda ISO e centavos, garantindo centavos positivos e moeda nao vazia, e um metodo somar que so aceita a mesma moeda.",
+        "starterCode": "public record Dinheiro(String moeda, long centavos) {}\n",
+        "solution": "public record Dinheiro(String moeda, long centavos) {\n  public Dinheiro {\n    if (moeda == null || moeda.isBlank() || centavos <= 0) throw new IllegalArgumentException();\n  }\n  public Dinheiro somar(Dinheiro outro) {\n    if (!moeda.equals(outro.moeda)) throw new IllegalArgumentException(\"moedas diferentes\");\n    return new Dinheiro(moeda, Math.addExact(centavos, outro.centavos));\n  }\n}",
+        "difficulty": "MEDIUM",
+        "category": "pratica-guiada"
+      },
+      {
+        "title": "Refatorar heranca para composicao",
+        "description": "Uma classe Notificacao herdava de EmailService e Sobrescrevia enviar() apenas para formatar texto. Proponha a refatoracao com composicao e injecao de dependencia.",
+        "starterCode": "class Notificacao extends EmailService { @Override void enviar(String msg) { ... } }\n",
+        "solution": "interface Canal { void enviar(String mensagem); }\nclass Notificacao { private final Canal canal; Notificacao(Canal canal) { this.canal = canal; }\n  void enviarFormatado(String texto) { canal.enviar(\"[AVISO] \" + texto); } }\n# A formatacao e responsabilidade da notificacao, transporte fica no canal.",
+        "difficulty": "MEDIUM",
+        "category": "pratica-guiada"
+      }
+    ]
+  },
+  {
+    "title": "REST, OpenAPI e validacao",
+    "roadmapSlug": "backend",
+    "docsUrl": "https://swagger.io/specification/",
+    "sections": {
+      "Visao geral": "Uma API REST bem desenhada expoe recursos com identificadores estaveis, usa verbos HTTP com semantica precisa e documenta contratos de entrada, saida e erro em OpenAPI. Validacao de entrada na fronteira protege o dominio de dados malformados, enquanto paginacao, status codes e versionamento permitem evoluir sem quebrar clientes. Em backend, contratos previsiveis reduzem acoplamento entre times e tornam testes de integracao e geracao de clientes muito mais confiaveis.",
+      "Conceitos-chave": "- **Recurso e representacao**: Identificador URI estavel (por exemplo /api/pedidos/42) e representacao JSON ou XML negociada por Accept.\n- **Status codes semantico**: 201 Created com Location, 204 No Content, 400 validacao, 401 nao autenticado, 403 sem permissao, 409 conflito.\n- **Idempotencia e POST**: PUT/DELETE repetidos convergem; POST cria ou dispara efeito e pode exigir Idempotency-Key.\n- **OpenAPI 3**: Especificacao declarativa de paths, schemas, parametros, respostas e seguranca, usavel para documentacao e validacao.\n- **Paginacao por cursor**: Evita deslocamento de offset quando ha insercoes concorrentes e mantem performance em colecoes grandes.\n- **Bean Validation**: Anotacoes como @NotBlank, @Size e @Positive aplicadas a DTOs antes de chegar ao servico de dominio.",
+      "Funcionamento interno": "O DispatcherServlet do Spring MVC casametodo e path, desserializa o corpo JSON no DTO e dispara Bean Validation; falhas viram 400 com detalhes de campo. O controller delega ao servico e devolve ResponseEntity com status, headers e representacao; um @RestControllerAdvice centraliza traducao de excecoes de dominio para Problem Details (RFC 9457). O documento OpenAPI e gerado a partir de anotacoes ou contrato first e validado em CI contra testes de contrato, garantindo que mudancas de schema nao quebrem consumidores sem revisao.",
+      "Exemplo pratico": "```http\nPOST /api/v1/pedidos HTTP/1.1\nContent-Type: application/json\nIdempotency-Key: 7c9e6679-7425-40de-944b-e07fc1f90ae7\n\n{\"clienteId\": 42, \"itens\": [{\"sku\": \"ABC\", \"quantidade\": 2}]}\n\nHTTP/1.1 201 Created\nLocation: /api/v1/pedidos/123\n```\n\nA chave de idempotencia protege contra reenvio por timeout; 201 com Location indica onde o novo recurso pode ser consultado, em vez de retornar 200 generico.",
+      "Boas praticas": "1. Valide DTOs de entrada com mensagens por campo e nunca confie apenas na validacao do navegador.\n2. Retorne status codes precisos e corpo de erro consistente com correlation id e timestamp.\n3. Versione a API por prefixo ou negociacao quando houver mudanca incompativel de contrato.\n4. Pagine colecoes com limites maximos e prefira cursor em listas atualizadas com frequencia.\n5. Mantenha OpenAPI como artefato versionado e valide a compatibilidade na pipeline de CI.",
+      "Erros comuns": "- Responder 200 para qualquer resultado e obrigar o cliente a inspecionar strings de erro.\n- Expor entidades JPA diretamente, vazando campos internos e criando serializacoes recursivas.\n- Aceitar campos desconhecidos silenciosamente e mascarar erros de contrato do cliente.\n- Usar offset em tabelas com escrita intensa, produzindo itens duplicados ou omitidos entre paginas.\n- Alterar tipo de campo ou remover propriedade sem versionar e sem avisar consumidores.",
+      "Pontos-chave de revisao": "- [ ] Escolher status codes para criacao, conflito, validacao e ausencia de permissao.\n- [ ] Explicar quando PUT, PATCH e POST sao apropriados para uma operacao.\n- [ ] Descrever como Idempotency-Key evita duplicidade em POST de pagamento.\n- [ ] Comparar paginacao por offset e por cursor sob insercoes concorrentes.\n- [ ] Validar um documento OpenAPI contra requisicoes reais de teste.",
+      "Referencias": "- OpenAPI Specification 3.1: paths, components/schemas e securitySchemes.\n- RFC 9457 (Problem Details for HTTP APIs): formato consistente de erros.\n- MDN HTTP status codes e metodos: semantica de cada codigo.\n- Spring MVC Documentation: @Valid, @RestControllerAdvice e content negotiation."
+    },
+    "questions": [
+      {
+        "text": "Qual status HTTP e mais adequado para criacao bem-sucedida de um recurso com URI conhecida?",
+        "options": [
+          "201 Created com cabecalho Location apontando para o recurso",
+          "200 OK sem cabecalho de localizacao",
+          "204 No Content com corpo JSON do recurso",
+          "302 Found redirecionando para a lista"
+        ],
+        "correctIndex": 0,
+        "explanation": "201 Created indica novo recurso e Location informa sua URI canonica.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Como distinguir 401 Unauthorized de 403 Forbidden em uma API REST?",
+        "options": [
+          "401 indica ausencia ou invalidade de credencial; 403 indica identidade conhecida sem permissao",
+          "401 e erro de validacao de JSON; 403 e erro de banco de dados",
+          "401 e usado apenas em HTTP/2; 403 apenas em HTTP/1.1",
+          "Ambos indicam que o servico esta indisponivel"
+        ],
+        "correctIndex": 0,
+        "explanation": "Autenticacao falhou em 401; autorizacao negou o acesso em 403.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual tecnica evita duplicar um recurso quando um cliente reenvia POST apos timeout?",
+        "options": [
+          "Exigir Idempotency-Key e armazenar o resultado da primeira requisicao",
+          "Trocar Content-Type para text/plain",
+          "Retornar 204 mesmo quando o recurso foi criado",
+          "Aumentar o tamanho do payload de resposta"
+        ],
+        "correctIndex": 0,
+        "explanation": "A chave permite ao servidor detectar a repeticao e devolver a resposta original sem executar a acao novamente.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual vantagem da paginacao por cursor sobre offset em colecoes com escrita frequente?",
+        "options": [
+          "Evita duplicar ou pular itens quando novos registros sao inseridos entre paginas",
+          "Elimina a necessidade de indices no banco de dados",
+          "Retorna todas as linhas em uma unica resposta",
+          "Permite que o cliente altere registros sem autenticacao"
+        ],
+        "correctIndex": 0,
+        "explanation": "Cursor ancora a leitura em um ponto do ordenamento, estabilizando a navegacao.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Onde a validacao de entrada deve ocorrer em uma API Spring Boot?",
+        "options": [
+          "Em DTOs na fronteira HTTP, antes do servico de dominio",
+          "Apenas no banco de dados apos o INSERT",
+          "Somente no cliente web, pois o servidor confia no navegador",
+          "Dentro da classe de entidade JPA com getters mutaveis"
+        ],
+        "correctIndex": 0,
+        "explanation": "Validar na fronteira produz 400 claro eProtege o dominio de estados invalidos.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "O que um documento OpenAPI 3 descreve?",
+        "options": [
+          "Paths, metodos, parametros, schemas de requisicao/resposta e esquemas de seguranca",
+          "Apenas a lista de endpoints publicos sem tipos",
+          "A configuracao de variaveis de ambiente do servidor",
+          "O plano de execucao de queries SQL do banco"
+        ],
+        "correctIndex": 0,
+        "explanation": "OpenAPI e contrato declarativo que viabiliza documentacao, validacao e geracao de clientes.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual resposta indica que a requisicao foi aceita mas o recurso conflita com estado atual?",
+        "options": [
+          "409 Conflict",
+          "201 Created",
+          "404 Not Found",
+          "503 Service Unavailable"
+        ],
+        "correctIndex": 0,
+        "explanation": "409 sinaliza conflito de estado, por exemplo versao desatualizada ou chave unica ja existente.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual pratica ajuda a evoluir uma API sem quebrar clientes existentes?",
+        "options": [
+          "Versionar contratos incompativeis e manter compatibilidade ate a descontinuacao anunciada",
+          "Renomear campos sem aviso e atualizar somente o frontend",
+          "Remover validacao para aceitar qualquer payload antigo",
+          "Alterar o significado de um codigo de status sem documentar"
+        ],
+        "correctIndex": 0,
+        "explanation": "Versionamento explicito e periodo de transicao preservam consumidores ja integrados.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      }
+    ],
+    "flashcards": [
+      {
+        "front": "O que significa 204 No Content?",
+        "back": "A operacao foi concluida com sucesso e a resposta nao deve incluir corpo (comum em DELETE).",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Qual a diferenca entre 400 e 422 em APIs REST?",
+        "back": "400 indica requisicao malformada ou invalida de forma geral; 422 indica sintaxe valida mas regra de negocio nao processavel.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Para que serve Idempotency-Key em POST?",
+        "back": "Identifica logicamente a operacao para que reenvios devolvam o resultado original sem duplicar efeitos.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "O que deve conter um corpo de erro Problem Details?",
+        "back": "Tipo, titulo, status, detail, instance e correlation id, permitindo diagnostico sem vazar stack trace.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Por que nao expor entidades JPA diretamente no controller?",
+        "back": "Acopla contrato HTTP ao modelo de persistencia, risco de vazar campos e disparar serializacao de proxies lazy.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      }
+    ],
+    "exercises": [
+      {
+        "title": "Desenhar contrato de criacao de recurso",
+        "description": "Especifique metodo, path, status, headers e corpo de erro para criar pedido com itens obrigatorios e protecao contra reenvio.",
+        "starterCode": "POST /api/v1/pedidos\n",
+        "solution": "POST /api/v1/pedidos com Idempotency-Key e DTO validado -> 201 Created + Location\n400 se item sem sku/quantidade, 409 se idempotency key ja usada com payload divergente,\nProblem Details com correlation id em todo erro.",
+        "difficulty": "MEDIUM",
+        "category": "pratica-guiada"
+      },
+      {
+        "title": "Migrar listagem para cursor",
+        "description": "Uma API de eventos usa page e size com offset e apresenta duplicatas quando novos eventos chegam. Proponha contrato por cursor e documente em OpenAPI.",
+        "starterCode": "GET /api/v1/eventos?page=0&size=50\n",
+        "solution": "GET /api/v1/eventos?limit=50&cursor=<opaque>\nResposta: { items: [...], nextCursor: \"...\" }\nOrdenacao estavel por (criado_em DESC, id DESC); cursor codifica ultimo par observado.",
+        "difficulty": "MEDIUM",
+        "category": "pratica-guiada"
+      }
+    ]
+  },
+  {
+    "title": "SQL e modelagem relacional",
+    "roadmapSlug": "backend",
+    "docsUrl": "https://www.postgresql.org/docs/current/",
+    "sections": {
+      "Visao geral": "Bancos relacionais armazenam dados em tabelas com chaves, restricoes e transacoes ACID, permitindo consultas declarativas otimizadas pelo planejador. Modelar bem significa escolher granularidade de entidades, normalizar ate reduzir anomalias de escrita e criar indices alinhados aos filtros reais, sem transformar o esquema em uma copia rigida do codigo. Em backend, a maioria dos incidentes de performance nasce de joins sem indice, N+1 queries ou transacoes longas que retem locks.",
+      "Conceitos-chave": "- **Chave primaria e estrangeira**: PK identifica a linha e FK obriga referencia valida, podendo cascadar ou bloquear exclusoes.\n- **Normalizacao**: Organizar colunas para eliminar redundancia e anomalias de insercao, atualizacao e exclusao.\n- **Indice composto**: Arvore B ordenada por colunas; o prefixo mais a esquerda determina quais filtros e ORDER BY ele atende.\n- **JOIN INNER e LEFT**: INNER devolve apenas correspondencias; LEFT preserva todas as linhas da esquerda com NULL a direita.\n- **Transacao ACID**: Atomicidade, Consistencia, Isolamento e Durabilidade agrupam escritas em uma unidade confiavel.\n- **EXPLAIN ANALYZE**: Mostra o plano escolhido, estimativa vs realidade, tipo de varredura e tempo de cada no.",
+      "Funcionamento interno": "Ao receber um SELECT, o parser valida a sintaxe e o rewriter aplica regras e permissoes. O otimizador gera planos alternativos usando estatisticas de cardinalidade, escolhendo entre seq scan, index scan, bitmap heap scan e hash/merge join. O executor le paginas do buffer pool (ou disco), aplica filtros, juncoes e agregacoes e devolve tuplas. Em escritas, o WAL registra a mudanca antes de confirmar a transacao, e o gerenciador de locks aplica o nivel de isolamento para evitar dirty read, non-repeatable read ou phantom read conforme configurado.",
+      "Exemplo pratico": "```sql\nCREATE INDEX idx_pedidos_cliente_status_data\n  ON pedidos (cliente_id, status, criado_em DESC);\n\nEXPLAIN ANALYZE\nSELECT id, total_centavos FROM pedidos\n WHERE cliente_id = 42 AND status = 'ABERTO'\n ORDER BY criado_em DESC LIMIT 20;\n```\n\nO indice composto atende os dois filtros por igualdade e a ordenacao decrescente sem sort extra; `EXPLAIN ANALYZE` confirma se o planejador realmente escolheu Index Scan e se a estimativa de linhas esta proxima da contagem real.",
+      "Boas praticas": "1. Modele a partir de consultas e invariantes reais, nao apenas de classes Java.\n2. Crie indices compostos na ordem igualdade -> intervalo -> ordenacao e remova indices sem uso.\n3. Use parametrizacao de consultas e nunca concatene entrada do usuario em SQL.\n4. Mantenha transacoes curtas, sem chamadas de rede ou espera de usuario no meio.\n5. Monitore slow queries e reavalie estatisticas apos cargas em massa.",
+      "Erros comuns": "- Aplicar SELECT * e carregar colunas de texto grande sem necessidade, inflando I/O e rede.\n- Criar um indice isolado para cada coluna e esperar que o banco combine todos com eficiencia.\n- Confundir INNER e LEFT JOIN e perder linhas que deveriam aparecer com valores nulos.\n- Usar funcao sobre a coluna indexada no WHERE (por exemplo DATE(criado_em)) e anular o indice.\n- Deixar transacoes abertas durante processamento externo, retendo locks e causando timeouts.",
+      "Pontos-chave de revisao": "- [ ] Explicar quando normalizar e quando desnormalizar com base em padroes de leitura.\n- [ ] Ler um plano EXPLAIN e identificar seq scan, sort e estimativa incorreta.\n- [ ] Definir a ordem de colunas de um indice composto para um filtro e ORDER BY concretos.\n- [ ] Diferenciar os niveis de isolamento e as anomalias que cada um permite.\n- [ ] Escrever uma query parametrizada segura contra injecao SQL.",
+      "Referencias": "- PostgreSQL Documentation: indexes, queries, MVCC e transaction isolation.\n- Use The Index, Luke!: guia pratico de indices compostos e planos de execucao.\n- PostgreSQL Wiki: don't use SELECT * e boas praticas de schema.\n- SQL Standard e documentacao do mecanismo escolhido para restricoes e FKs."
+    },
+    "questions": [
+      {
+        "text": "Em um indice composto (cliente_id, status, criado_em), qual condicao favorece o uso eficiente do indice?",
+        "options": [
+          "Filtrar cliente_id e status por igualdade e ordenar por criado_em",
+          "Filtrar apenas criado_em e ordenar por status",
+          "Aplicar funcao DATE() sobre criado_em antes de comparar",
+          "Usar OR entre colunas sem estatisticas atualizadas"
+        ],
+        "correctIndex": 0,
+        "explanation": "O prefixo mais a esquerda deve aparecer nos predicados; igualdade nas primeiras colunas permite usar a ordenacao seguinte.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual diferenca pratica entre INNER JOIN e LEFT JOIN?",
+        "options": [
+          "LEFT preserva linhas da tabela esquerda mesmo sem correspondencia, preenchendo NULL a direita",
+          "INNER preserva todas as linhas da esquerda e descarta as da direita",
+          "LEFT so retorna linhas quando ha correspondencia nas duas tabelas",
+          "INNER adiciona automaticamente um indice na coluna de juncao"
+        ],
+        "correctIndex": 0,
+        "explanation": "LEFT JOIN e outer join: linhas sem match continuam no resultado com NULL nas colunas da direita.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "O que ACID garante em uma transacao relacional?",
+        "options": [
+          "Atomicidade, consistencia, isolamento e durabilidade das operacoes agrupadas",
+          "Acesso concorrente sem locks e sem custo de coordenacao",
+          "Replicacao automatica entre regioes com latencia zero",
+          "Criacao automatica de indices para toda chave estrangeira"
+        ],
+        "correctIndex": 0,
+        "explanation": "ACID define as propriedades que tornam a transacao uma unidade confiavel mesmo diante de falhas.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Por que concatenar parametros de entrada diretamente em uma string SQL e perigoso?",
+        "options": [
+          "Permite SQL injection e impede reuso do plano preparado pelo banco",
+          "Torna a consulta mais lenta apenas em ambiente de teste",
+          "O banco passa a exigir commit manual de toda consulta",
+          "Anula a restricao de chave estrangeira da tabela"
+        ],
+        "correctIndex": 0,
+        "explanation": "Parametrizacao separa dados de codigo, bloqueando injecao e permitindo cache de planos.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual comando mostra o plano real de execucao com tempos e contagens reais?",
+        "options": [
+          "EXPLAIN ANALYZE",
+          "CREATE INDEX CONCURRENTLY",
+          "BEGIN TRANSACTION READ ONLY",
+          "GRANT SELECT ON ALL TABLES"
+        ],
+        "correctIndex": 0,
+        "explanation": "EXPLAIN ANALYZE executa a consulta e reporta estimativa versus linhas reais e tempo de cada etapa.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual problema e causado por aplicar uma funcao a uma coluna indexada no WHERE?",
+        "options": [
+          "O planejador pode deixar de usar o indice e fazer varredura sequencial",
+          "O indice e removido permanentemente do esquema",
+          "A coluna passa a aceitar valores nulos",
+          "A transacao e automaticamente marcada como somente leitura"
+        ],
+        "correctIndex": 0,
+        "explanation": "Expressoes sobre a coluna impedem o casamento direto com a chave do indice, a menos que exista indice de expressao.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual pratica reduz a contencao de locks em transacoes de escrita?",
+        "options": [
+          "Manter a transacao curta e nao fazer chamadas externas antes do commit",
+          "Abrir a transacao no inicio do dia e commitar apenas ao final",
+          "Desativar o WAL para ganhar velocidade",
+          "Usar SELECT * em todas as etapas para aquecer o cache"
+        ],
+        "correctIndex": 0,
+        "explanation": "Quanto menor a duracao da transacao, menor a janela em que locks bloqueiam outras sessoes.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Quando desnormalizar um modelo relacional pode ser justificavel?",
+        "options": [
+          "Quando consultas de leitura intensa exigem evitar joins caros e ha mecanismo de consistencia controlada",
+          "Sempre que ha chave estrangeira no esquema",
+          "Para eliminar a necessidade de chave primaria",
+          "Quando se deseja impedir atualizacoes concorrentes"
+        ],
+        "correctIndex": 0,
+        "explanation": "Desnormalizacao e trade-off explicito de custo de escrita e consistencia em favor de leitura.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      }
+    ],
+    "flashcards": [
+      {
+        "front": "O que o prefixo mais a esquerda de um indice composto determina?",
+        "back": "Quais predicados de igualdade e ordenacao o indice consegue atender de forma eficiente.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "O que significa ACID em bancos de dados?",
+        "back": "Atomicidade, Consistencia, Isolamento e Durabilidade: propriedades de uma transacao confiavel.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Quando LEFT JOIN produz NULL nas colunas da direita?",
+        "back": "Quando nao existe linha correspondente na tabela direita para uma linha preservada da esquerda.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Para que serve EXPLAIN ANALYZE?",
+        "back": "Executa a consulta e exibe plano escolhido, estimativas de cardinalidade e tempos reais de execucao.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Por que transacoes longas aumentam timeouts em producao?",
+        "back": "Retem locks e versoes antigas por mais tempo, bloqueando escritas concorrentes e inflando MVCC.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      }
+    ],
+    "exercises": [
+      {
+        "title": "Projetar indice para consulta de pedidos",
+        "description": "Dada a consulta de pedidos abertos de um cliente ordenados por data mais recente, proponha o indice composto e explique como verificar o plano.",
+        "starterCode": "SELECT id FROM pedidos WHERE cliente_id = ? AND status = 'ABERTO' ORDER BY criado_em DESC LIMIT 10;\n",
+        "solution": "CREATE INDEX idx_pedidos_cliente_status_criado ON pedidos(cliente_id, status, criado_em DESC);\nEXPLAIN ANALYZE <consulta>;\n# Verificar Index Scan sem Sort e estimativa proxima de 10 linhas.",
+        "difficulty": "MEDIUM",
+        "category": "pratica-guiada"
+      },
+      {
+        "title": "Corrigir consulta que ignora indice",
+        "description": "Uma consulta com WHERE DATE(criado_em) = '2026-12-30' faz seq scan. Reescreva para intervalo meio aberto e justifique.",
+        "starterCode": "SELECT count(*) FROM eventos WHERE DATE(criado_em) = '2026-12-30';\n",
+        "solution": "SELECT count(*) FROM eventos\n WHERE criado_em >= TIMESTAMP '2026-12-30 00:00:00'\n   AND criado_em <  TIMESTAMP '2026-12-31 00:00:00';\n# Intervalo sobre a coluna nua permite usar indice em criado_em.",
+        "difficulty": "MEDIUM",
+        "category": "pratica-guiada"
+      }
+    ]
+  },
+  {
+    "title": "Spring Data JPA e transacoes",
+    "roadmapSlug": "backend",
+    "docsUrl": "https://docs.spring.io/spring-data/jpa/reference/",
+    "sections": {
+      "Visao geral": "Spring Data JPA mapeia entidades Java para tabelas via Hibernate e gera repositorios a partir de interfaces, reduzindo codigo repetitivo de persistencia. A corretude depende de entender o ciclo de vida das entidades gerenciadas, o contexto de persistencia por transacao e os limites de @Transactional: carregamento lazy fora da sessao, N+1 queries, cascadas mal configuradas e transacoes que abarcam chamadas remotas sao as fontes mais comuns de bugs e lentidao em backend.",
+      "Conceitos-chave": "- **EntityManager e persistencia**: Contexto de persistencia que mantem entidades gerenciadas e sincroniza mudancas no flush.\n- **Estados de entidade**: New, managed, detached e removed; apenas managed tem alteracoes sincronizadas automaticamente.\n- **Fetch LAZY e EAGER**: LAZY carrega sob demanda dentro da sessao; EAGER antecipa dados e pode gerar join explicito ou N+1.\n- **@Transactional**: Delimita a transacao por proxy Spring; rollback ocorre por RuntimeException, nao por checked exception.\n- **Dirty checking**: No flush, Hibernate compara estado gerenciado com snapshot e emite UPDATE apenas para diferencas.\n- **Lock otimista @Version**: Coluna de versao detecta atualizacoes concorrentes e lanca OptimisticLockingFailureException.",
+      "Funcionamento interno": "Quando um metodo @Transactional e chamado atraves do proxy Spring, o interceptor abre EntityManager e inicia transacao JDBC. Repositorios derivam consultas de nomes de metodos ou JPQL; entidades retornadas ficam managed ate o fim da transacao. Associacoes LAZY sao representadas por proxies e disparam SELECT adicionais quando acessadas. No commit, o flush executa INSERT/UPDATE/DELETE em ordem controlada, valida restricoes e publica eventos apos commit; se uma RuntimeException escapa, a transacao faz rollback. Chamar um metodo @Transactional a partir de outro metodo da mesma classe nao passa pelo proxy e portanto nao cria transacao.",
+      "Exemplo pratico": "```java\n@Entity\npublic class Pedido {\n    @Id @GeneratedValue private Long id;\n    @Version private long versao;\n    @OneToMany(mappedBy = \"pedido\", fetch = FetchType.LAZY)\n    private List<Item> itens = new ArrayList<>();\n}\n\n@Transactional(readOnly = true)\npublic Pedido buscarComItens(Long id) {\n    return repository.findWithItensById(id).orElseThrow();\n}\n```\n\nO JOIN FETCH na query do repositorio carrega itens em uma unica consulta, evitando N+1, e @Version protege atualizacoes concorrentes do mesmo pedido.",
+      "Boas praticas": "1. Use @Transactional(readOnly = true) em consultas e transacoes de escrita curtas e explicitas.\n2. Carregue associacoes necessarias com JOIN FETCH ou @EntityGraph em vez de confiar em LAZY solto.\n3. Publique eventos de dominio apos commit para nao notificar sobre transacao que sera revertida.\n4. Prefira DTOs na fronteira da API para nao serializar entidades e proxies lazy acidentalmente.\n5. Teste persistencia com banco real ou Testcontainers para detectar consultas N+1 e restricoes.",
+      "Erros comuns": "- Acessar colecao LAZY apos a transacao terminar e receber LazyInitializationException.\n- Anotar metodos publicos de forma cascata sem perceber que chamadas internas ignoram o proxy.\n- Retornar entidades JPA diretamente do controller e expor campos ou disparar serializacao infinita.\n- Abrir transacao antes de chamar API externa e manter locks durante latencia de rede imprevisivel.\n- Usar cascata REMOVE ou ALL sem analisar quais agregados realmente pertencem ao ciclo de vida.",
+      "Pontos-chave de revisao": "- [ ] Distinguir os quatro estados de uma entidade e quando UPDATE e emitido.\n- [ ] Explicar por que @Transactional em metodo privado ou chamada interna nao abre transacao.\n- [ ] Identificar N+1 em logs SQL e corrigir com JOIN FETCH ou batch fetching.\n- [ ] Descrever como @Version Previne lost update com lock otimista.\n- [ ] Justificar o uso de readOnly e de eventos apos commit.",
+      "Referencias": "- Spring Data JPA Reference: repositorios derivados, @EntityGraph e auditing.\n- Hibernate User Guide: estado de entidades, flush, lazy loading e caching.\n- Spring Framework Reference: propagacao de @Transactional e rollback rules.\n- Vlad Mihalcea / High-Performance Java Persistence: N+1 e locks."
+    },
+    "questions": [
+      {
+        "text": "Por que uma chamada a metodo @Transactional dentro da mesma classe nao inicia transacao?",
+        "options": [
+          "Porque a invocacao nao passa pelo proxy Spring que intercepta a anotacao",
+          "Porque @Transactional so funciona em metodos static",
+          "Porque o JPA desativa transacoes quando ha @Entity no mesmo pacote",
+          "Porque transacoes so podem ser abertas em controllers REST"
+        ],
+        "correctIndex": 0,
+        "explanation": "O Spring aplica transacoes via AOP proxy; chamadas self-invocation burlam o proxy.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual excecao dispara rollback por padrao em um metodo @Transactional?",
+        "options": [
+          "RuntimeException nao capturada",
+          "IOException declarada como checked exception",
+          "Qualquer mensagem de log WARN",
+          "Retorno de Optional.empty()"
+        ],
+        "correctIndex": 0,
+        "explanation": "Por padrao o Spring faz rollback em RuntimeException e Error; checked exceptions exigem rollbackFor.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "O que e o problema N+1 queries em Spring Data JPA?",
+        "options": [
+          "Uma consulta para a lista principal mais uma consulta adicional por entidade ao acessar associacao lazy",
+          "Um unico SELECT com mais de um join externo",
+          "A repeticao automatica de uma query apos rollback",
+          "A criacao de um indice para cada coluna da entidade"
+        ],
+        "correctIndex": 0,
+        "explanation": "Carregar 50 pedidos e depois iterar itens lazy gera 1 + 50 SELECTs; JOIN FETCH resolve em uma consulta.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual estado de uma entidade JPA permite que alteracoes sejam sincronizadas no flush?",
+        "options": [
+          "Managed",
+          "Detached",
+          "New ainda nao persistida",
+          "Removed apos commit"
+        ],
+        "correctIndex": 0,
+        "explanation": "Somente entidades managed estao ligadas ao EntityManager e participam do dirty checking.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Para que serve a anotacao @Version em uma entidade JPA?",
+        "options": [
+          "Implementar lock otimista e detectar atualizacoes concorrentes da mesma linha",
+          "Numerar automaticamente a ordem de colunas na tabela",
+          "Definir a versao do schema Flyway aplicada",
+          "Transformar a entidade em imutavel"
+        ],
+        "correctIndex": 0,
+        "explanation": "O JPA incrementa a versao a cada atualizacao e falha quando a versao esperada ja mudou.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual pratica reduz o risco de LazyInitializationException ao montar a resposta de uma API?",
+        "options": [
+          "Carregar associacoes necessarias dentro da transacao e mapear para DTO antes de retornar",
+          "Aumentar o timeout do pool de conexoes",
+          "Trocar todas as associacoes para FetchType.EAGER",
+          "Desabilitar o dirty checking globalmente"
+        ],
+        "correctIndex": 0,
+        "explanation": "DTOs fechados evitam serializacao de proxies fora da sessao e tornam o contrato explicito.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Por que @Transactional(readOnly = true) e util em metodos de consulta?",
+        "options": [
+          "Sinaliza ao JPA e ao driver que nao havera escrita, permitindo otimizacoes e consistencia de snapshot",
+          "Impede qualquer SELECT na transacao",
+          "Forca rollback ao final mesmo sem excecao",
+          "Cria uma nova tabela temporaria para cada consulta"
+        ],
+        "correctIndex": 0,
+        "explanation": "O Hibernate evita dirty checking no flush e alguns bancos otimizam transacoes somente leitura.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual o risco de abrir @Transactional antes de chamar um servico externo lento?",
+        "options": [
+          "Locks e conexoes do pool ficam retidos durante toda a latencia da rede",
+          "O servico externo passa a herdar a transacao JDBC",
+          "O rollback e desabilitado automaticamente",
+          "O EntityManager e fechado antes da chamada"
+        ],
+        "correctIndex": 0,
+        "explanation": "Transacoes devem delimitar apenas trabalho local curto; chamadas externas ficam fora ou com timeout rigoroso.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      }
+    ],
+    "flashcards": [
+      {
+        "front": "O que e dirty checking no Hibernate?",
+        "back": "No flush, o EntityManager compara entidades managed com o snapshot carregado e emite UPDATE somente para o que mudou.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Qual a diferenca entre entidade managed e detached?",
+        "back": "Managed esta associada ao EntityManager ativo e e sincronizada; detached nao e mais gerenciada e mudancas exigem merge.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Como evitar N+1 sem transformar todas associacoes em EAGER?",
+        "back": "Usar JOIN FETCH, @EntityGraph ou batch size para carregar associacoes necessarias na consulta certa.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "O que @Version adiciona a uma entidade?",
+        "back": "Lock otimista: cada escrita incrementa a versao e conflitos concorrentes geram erro instead of sobrescrever silenciosamente.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Quando publicar eventos de dominio apos commit?",
+        "back": "Apos o commit da transacao, usando @TransactionalEventListener(phase = AFTER_COMMIT), para nao disparar efeitos de transacoes revertidas.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      }
+    ],
+    "exercises": [
+      {
+        "title": "Eliminar N+1 em listagem de pedidos",
+        "description": "Um endpoint lista 100 pedidos e depois acessa pedido.getItens() para somar total, gerando 101 SELECTs. Proponha a query de repositorio e o mapeamento para DTO.",
+        "starterCode": "List<Pedido> pedidos = repository.findAll();\n",
+        "solution": "@Query(\"select distinct p from Pedido p left join fetch p.itens\")\nList<Pedido> findAllWithItens();\n# Mapear para DTO dentro de @Transactional(readOnly = true) com total calculado em memoria.",
+        "difficulty": "MEDIUM",
+        "category": "pratica-guiada"
+      },
+      {
+        "title": "Corrigir transacao com chamada externa",
+        "description": "Um metodo @Transactional busca pedido, chama gateway de pagamento e so depois salva status. Reorganize para reduzir tempo de lock e tratar falha da chamada.",
+        "starterCode": "@Transactional public void cobrar(Long id) { ... gateway.cobrar(); ... }\n",
+        "solution": "1) Em transacao curta, carregar dados e validar estado.\n2) Fora da transacao, chamar gateway com timeout.\n3) Abrir nova transacao curta para registrar resultado/compensacao com @Version.\n# Nunca manter locks de banco durante I/O externo.",
+        "difficulty": "MEDIUM",
+        "category": "pratica-guiada"
+      }
+    ]
+  },
+  {
+    "title": "Testes automatizados",
+    "roadmapSlug": "backend",
+    "docsUrl": "https://junit.org/junit5/docs/current/user-guide/",
+    "sections": {
+      "Visao geral": "Uma suite de testes confiavel em backend combina testes unitarios rapidos de regras de dominio, testes de integracao que exercitam Spring, persistencia e transacoes, e testes de contrato que verificam a API HTTP. A piramide inverte o custo: quanto mais perto do codigo, mais rapido e barato localizar a causa de uma falha. JUnit 5 fornece extensoes e parametros, Mockito isola colaboradores externos e Testcontainers sobe dependencias reais como PostgreSQL ou Redis. Testes que dependem de clock, rede ou banco compartilhado sem isolamento geram flakiness e destruem a confianca da pipeline.",
+      "Conceitos-chave": "- **Piramide de testes**: Muitos testes unitarios, menos de integracao e poucos end-to-end; custo e velocidade inversos ao nivel.\n- **Teste unitario**: Valida uma unidade de logica com colaboradores controlados, sem Spring context nem banco real.\n- **Teste de integracao**: Exercita componentes reais juntos (Spring + JPA + H2/Testcontainers) para detectar mapeamento e SQL invalidos.\n- **Mockito e contrato**: Mocks substituem dependencias externas; verificacoes devem focar em comportamento observavel, nao em detalhes internos.\n- **Testcontainers**: Sobe dependencias em containers descartaveis por teste, eliminando divergencia entre H2 e PostgreSQL de producao.\n- **Determinismo e isolamento**: Sem dependencia de ordem, horario do sistema ou estado persistido entre execucoes; usa Clock e transacao rollback.",
+      "Funcionamento interno": "O JUnit Platform descobre testes via motores (Jupiter, Vintage) e executa ciclos de lifecycle como @BeforeEach, @AfterEach e extensoes registradas por @ExtendWith(MockitoExtension.class) ou @SpringBootTest. Em Spring Boot, @Transactional no teste faz rollback ao final, mantendo o banco limpo entre casos; para fluxos que abrem transacoes proprias usa-se limpeza explicita ou Testcontainers com RESTASSURED/MockMvc. Assertivas devem comparar estado e efeitos (status HTTP, linhas gravadas, eventos publicados), enquanto temp directories e instantes fixos eliminam variaveis ambientais. A pipeline executa unitarios em cada commit e integracao antes do merge.",
+      "Exemplo pratico": "```java\\n@ExtendWith(MockitoExtension.class)\\nclass DescontoServiceTest {\\n  @Mock Repositorio repo;\\n  @Test void aplicaDescontoSomenteAcimaDoMinimo() {\\n    when(repo.buscar(\\\"VIP\\\")).thenReturn(new Cliente(\\\"VIP\\\"));\\n    assertEquals(900, service.calcular(1000, \\\"VIP\\\"));\\n  }\\n}\\n```\\n\\nO teste fixa a entrada, controla o colaborador e afirma o resultado numerico esperado sem subir contexto Spring, executando em milissegundos e falhando com causa imediata.",
+      "Boas praticas": "1. Escreva primeiro o teste que reproduz o bug e confirme que ele falha antes da correcao.\n2. Prefira MockMvc ou WebTestClient para testar contrato HTTP sem subir servidor de rede real.\n3. Use @Transactional ou limpeza explicita para isolar dados e nunca compartilhe estado mutavel entre testes.\n4. Injete Clock e geradores de identificador para controlar tempo e aleatoriedade nos testes.\n5. Meca cobertura como sinal de lacunas, nao como meta cega: inclua cenarios de erro e limites.",
+      "Erros comuns": "- Testar apenas o caminho feliz e deixar timeouts, rollback e conflito de versao sem cobertura.\n- Usar mocks para tudo e nunca exercitar mapeamento JPA, constraints e transcoes reais.\n- Depender de Thread.sleep ou de dados deixados por outro teste, produzindo falhas intermitentes.\n- Afirmar que um metodo interno foi chamado em vez de verificar o comportamento e o estado resultante.\n- Rodar banco de producao ou servicos compartilhados na suite, tornando os testes lentos e destrutivos.",
+      "Pontos-chave de revisao": "- [ ] Classificar cada teste da suite em unitario, integracao ou contrato e justificar o nivel escolhido.\n- [ ] Escrever um teste parametrico com @ParameterizedTest para limites de valor e entradas invalidas.\n- [ ] Explicar como @Transactional no teste evita vazamento de estado entre casos.\n- [ ] Listar cenarios de falha externa (timeout, 5xx, payload malformado) que devem ser simulados.\n- [ ] Diferenciar stubbing de verificacao de interacao em Mockito e quando cada uma e util.",
+      "Referencias": "- JUnit 5 User Guide: lifecycle, extensoes, @ParameterizedTest e @Nested.\n- Mockito Documentation: stubbing, argument matchers e verificacao de comportamento.\n- Testcontainers for Java: JUnit 5 integration e modulos PostgreSQL/Redis.\n- Spring Boot Testing Reference: @SpringBootTest, @DataJpaTest e MockMvc."
+    },
+    "questions": [
+      {
+        "text": "Um teste de servico de dominio precisa validar regra de desconto sem tocar em banco nem Spring. Qual nivel e mais adequado?",
+        "options": [
+          "Teste unitario com colaboradores mockados, rapido e deterministico",
+          "Teste end-to-end subindo aplicacao completa e banco externo",
+          "Teste de carga com mil usuarios simultaneos",
+          "Teste manual executado apenas antes do deploy"
+        ],
+        "correctIndex": 0,
+        "explanation": "Regra pura de dominio nao precisa de infraestrutura; teste unitario da feedback imediato e isola a causa.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual problema um teste que usa Thread.sleep para esperar uma mensagem assincrona costuma causar?",
+        "options": [
+          "Flakiness: falha quando a maquina esta lenta ou espera tempo desnecessario quando esta rapida",
+          "Aumento da cobertura de linhas do codigo de producao",
+          "Garantia de isolamento do banco de dados entre testes",
+          "Eliminacao automatica de dependencias externas"
+        ],
+        "correctIndex": 0,
+        "explanation": "Espera fixa depende de timing; prefira await/synchronization com timeout e condicao explicita.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Por que @Transactional em um teste Spring ajuda no isolamento?",
+        "options": [
+          "O teste e revertido ao final, impedindo que inserts vazem para o proximo caso",
+          "Desativa o mapeamento JPA durante o teste",
+          "Faz o teste rodar sem iniciar o contexto Spring",
+          "Transforma todos os metodos em assincronos"
+        ],
+        "correctIndex": 0,
+        "explanation": "O rollback pos-teste devolve o banco ao estado anterior sem limpeza manual fragil.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual vantagem de Testcontainers sobre H2 em memoria para testar persistencia?",
+        "options": [
+          "Executa o mesmo motor de banco da producao, revelando dialetos, constraints e SQL incompativeis",
+          "Elimina a necessidade de escrever queries SQL nos testes",
+          "Garante que nenhum teste precise de containers ou Docker",
+          "Substitui automaticamente transacoes por autocommit"
+        ],
+        "correctIndex": 0,
+        "explanation": "H2 aceita sintaxe que PostgreSQL rejeita; container com o motor real reduz surpresas em producao.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Em Mockito, qual a diferenca entre stubbing e verify?",
+        "options": [
+          "Stubbing define o retorno de uma chamada; verify confere que a interacao ocorreu",
+          "Stubbing apaga dados do banco; verify cria mocks automaticamente",
+          "Ambos servem apenas para medir cobertura de codigo",
+          "Verify substitui a necessidade de assertivas sobre o resultado"
+        ],
+        "correctIndex": 0,
+        "explanation": "when(...).thenReturn(...) prepara oCollaborator; verify(...) checa efeitos de interacao.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual pratica torna um teste de logica dependente de data repetivel?",
+        "options": [
+          "Injetar um Clock controlado e fixar o instante no teste",
+          "Chamar LocalDate.now() diretamente na classe de producao",
+          "Aumentar o timeout do teste para 30 segundos",
+          "Executar a suite sempre no mesmo fuso horario do servidor"
+        ],
+        "correctIndex": 0,
+        "explanation": "Clock injetado permite simular meia-noite, fim de mes e feriados sem depender do relogio real.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Qual afirmativa sobre cobertura de testes e correta?",
+        "options": [
+          "Baixa cobertura indica lacunas, mas alta cobertura nao garante que os cenarios certos foram testados",
+          "100 por cento de cobertura elimina todos os bugs de producao",
+          "Cobertura mede apenas quantos testes existem no repositorio",
+          "Cobertura so pode ser medida em testes end-to-end"
+        ],
+        "correctIndex": 0,
+        "explanation": "Cobertura e sinal quantitativo; a qualidade dos casos e dos limites testados e qualitativa.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "text": "Como testar uma API REST sem abrir porta de rede real no teste?",
+        "options": [
+          "Usar MockMvc ou WebTestClient sobre o contexto Spring",
+          "Iniciar o servidor Tomcat em porta aleatoria e chamar curl",
+          "Desabilitar o DispatcherServlet durante o teste",
+          "Substituir o controller por um mock estatico"
+        ],
+        "correctIndex": 0,
+        "explanation": "MockMvc exercita roteamento, serializacao e filtros HTTP sem socket de rede.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      }
+    ],
+    "flashcards": [
+      {
+        "front": "O que define a piramide de testes em backend?",
+        "back": "Base larga de testes unitarios rapidos, camada intermediaria de integracao e topo estreito de end-to-end, equilibrando custo e confianca.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Por que evitar Thread.sleep em testes automatizados?",
+        "back": "Porque introduce espera fixa e nao deterministica; use sincronizacao por condicao com timeout, como Awaitility.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "O que @Transactional faz em um metodo de teste Spring?",
+        "back": "Reverte as alteracoes de banco ao final do teste, isolando casos sem apagar dados deSetup compartilhado.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Quando Testcontainers e mais adequado que H2 em memoria?",
+        "back": "Quando o teste depende de sintaxe, constraints ou extensoes do motor real usado em producao, como PostgreSQL.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      },
+      {
+        "front": "Qual a diferenca entre mock e stub?",
+        "back": "Stub fornece resposta previsivel a uma chamada; mock registra interacoes para verificar se chamadas esperadas ocorreram.",
+        "difficulty": "MEDIUM",
+        "category": "conteudo-do-no"
+      }
+    ],
+    "exercises": [
+      {
+        "title": "Escrever teste unitario com limites e erro",
+        "description": "Crie testes JUnit 5 para uma funcao que converte centavos para reais e rejeita valores negativos, cobrindo zero, positivo, negativo e limites de arredondamento.",
+        "starterCode": "class MoedaTest { // adicione os casos\\n}\\n",
+        "solution": "@Test void aceitaZero() { assertEquals(0.0, Moeda.paraReais(0)); }\\n@Test void converteCentavos() { assertEquals(19.9, Moeda.paraReais(1990), 1e-9); }\\n@Test void rejeitaNegativo() { assertThrows(IllegalArgumentException.class, () -> Moeda.paraReais(-1)); }\\n# Use @ParameterizedTest para tabela de entradas e limites.",
+        "difficulty": "MEDIUM",
+        "category": "pratica-guiada"
+      },
+      {
+        "title": "Isolar teste de integracao de persistencia",
+        "description": "Um teste de repositorio grava pedidos e o proximo caso encontra registros do anterior. Proponha o isolamento com @Transactional e explique quando usar Testcontainers.",
+        "starterCode": "@SpringBootTest class PedidoRepositoryTest { ... }\\n",
+        "solution": "Anotar a classe ou metodo com @Transactional para rollback automatico apos cada caso;\\nse o codigo sob teste abrir transacao propria ou usar mensageria assincrona, limpar tabelas\\nou usar Testcontainers por classe com truncamento controlado entre casos.",
+        "difficulty": "MEDIUM",
+        "category": "pratica-guiada"
+      }
+    ]
+  }
+]
