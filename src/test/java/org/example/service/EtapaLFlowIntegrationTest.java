@@ -42,6 +42,8 @@ class EtapaLFlowIntegrationTest {
     @Autowired
     private ExerciseService exerciseService;
     @Autowired
+    private SummaryService summaryService;
+    @Autowired
     private RoadmapNodeRepository nodeRepository;
     @Autowired
     private StudyPlanRepository planRepository;
@@ -155,6 +157,24 @@ class EtapaLFlowIntegrationTest {
             exerciseService.create("Exercicio real " + tag + " " + i, "Descricao.",
                     "// TODO", "Solucao.", "MEDIUM", "curadoria", curated, topicId);
         }
+        // O gate M1 exige resumo CCS substancial e especifico do no (nao esqueleto, nao macro).
+        if (cov.summaryId() != null) {
+            summaryService.update(cov.summaryId(), null, substantiveSummary(node.getTitle(), tag), null, false);
+        }
         assertTrue(coverageService.coverageOf(node).isReady(), "no deveria ficar pronto: " + node.getTitle());
+    }
+
+    private String substantiveSummary(String title, String tag) {
+        String filler = " Analise especifica de " + title + " (" + tag + ") com criterios verificaveis, "
+                + "exemplo observavel, limites de aplicacao e consequencia pratica quando ignorado em producao.";
+        StringBuilder sb = new StringBuilder();
+        String[] headers = org.example.service.ContentCoverageService.CCS_SECTIONS.toArray(new String[0]);
+        for (int i = 0; i < headers.length; i++) {
+            if (sb.length() > 0) sb.append("\n\n");
+            sb.append("## ").append(headers[i]).append("\n\n")
+                    .append("Secao ").append(i).append(" de ").append(title).append(" (").append(tag).append(").")
+                    .append(filler).append(filler);
+        }
+        return sb.append("\n\n<!-- node-pack:v1 -->\n").toString();
     }
 }

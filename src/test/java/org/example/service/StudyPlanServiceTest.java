@@ -63,6 +63,8 @@ class StudyPlanServiceTest {
     private StudyPlanService service;
     private StudyGoal goal;
     private RoadmapNode node;
+    private org.example.entity.Topic topic;
+    private int questionCounter;
     private final List<StudyPlanTask> savedTasks = new ArrayList<>();
     private final long[] taskId = {1};
 
@@ -83,6 +85,7 @@ class StudyPlanServiceTest {
         Topic topic = new Topic();
         topic.setId(7L);
         topic.setName("HTTP, DNS e redes");
+        this.topic = topic;
 
         Summary summary = new Summary();
         summary.setId(100L);
@@ -116,11 +119,20 @@ class StudyPlanServiceTest {
                 .thenAnswer(i -> new ArrayList<>(savedTasks));
         lenient().when(taskRepository.countByPlan_Id(anyLong())).thenReturn(0L);
 
+        questionCounter = 0;
         lenient().when(questionRepository.findByTopicId(7L)).thenReturn(List.of(q(), q(), q(), q(), q()));
         lenient().when(exerciseRepository.findByTopicId(7L)).thenReturn(List.of(exercise()));
-        lenient().when(flashcardRepository.findDueByTopic(any(), anyLong()))
-                .thenReturn(List.of(new org.example.entity.Flashcard(), new org.example.entity.Flashcard(),
-                        new org.example.entity.Flashcard()));
+        List<org.example.entity.Flashcard> cards = new ArrayList<>();
+        for (int i = 1; i <= 3; i++) {
+            org.example.entity.Flashcard f = new org.example.entity.Flashcard();
+            f.setId(40L + i);
+            f.setFront("Frente " + i + " de " + topic.getName() + "?");
+            f.setBack("Verso " + i);
+            f.setTopic(topic);
+            cards.add(f);
+        }
+        lenient().when(flashcardRepository.findByTopicId(7L)).thenReturn(cards);
+        lenient().when(flashcardRepository.findDueByTopic(any(), anyLong())).thenReturn(cards);
         lenient().when(summaryService.findInitializedById(100L)).thenReturn(summary);
         lenient().when(summaryService.findInitializedByTitle("HTTP, DNS e redes")).thenReturn(summary);
         lenient().when(readingProgressRepository.findBySummaryId(100L)).thenReturn(Optional.empty());
@@ -145,15 +157,18 @@ class StudyPlanServiceTest {
 
     private Question q() {
         Question question = new Question();
-        question.setText("q");
+        question.setId(20L + (++questionCounter));
+        question.setText("Questao especifica " + questionCounter + " de " + topic.getName() + "?");
         question.setOptions(List.of("a", "b", "c", "d"));
+        question.setTopic(topic);
         return question;
     }
 
     private Exercise exercise() {
         Exercise e = new Exercise();
         e.setId(30L);
-        e.setTitle("exercicio");
+        e.setTitle("exercicio especifico de " + topic.getName());
+        e.setTopic(topic);
         return e;
     }
 

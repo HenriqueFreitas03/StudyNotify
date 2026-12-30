@@ -80,6 +80,8 @@ public class StudyContentSeedService {
     @Transactional
     public void seedTopic(Topic t) {
         if (t == null || t.getName() == null) return;
+        // Etapa M1: somente os 12 topicos macro recebem seed; nos do roadmap usam catalogo proprio (M2).
+        if (!MacroTopics.isMacroName(t.getName())) return;
         String name = t.getName().trim();
         switch (name) {
             case "Fundamentos de computação, redes e internet" -> seedFundamentos(t);

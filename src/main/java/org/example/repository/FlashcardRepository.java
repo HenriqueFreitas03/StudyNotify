@@ -24,4 +24,6 @@ public interface FlashcardRepository extends JpaRepository<Flashcard, Long> {
 
     @Query("select count(f) from Flashcard f where f.topic.id = :topicId")
     long countByTopicId(@Param("topicId") Long topicId);
+
+    List<Flashcard> findByTopicId(Long topicId);
 }

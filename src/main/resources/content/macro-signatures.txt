@@ -1,0 +1,487 @@
+# Textos normalizados plantados pelos seeds macro (Etapa M1/M3)
+a cadeia de confianca ate uma autoridade certificadora a validade e o nome do host
+a imagem e um artefato imutavel o container e uma instancia executavel dessa imagem
+abstrair o acesso a dados com uma interface semelhante a uma colecao em memoria
+acesso a dados e orm spring data jpa hibernate
+acid significa
+acoplamento alto causa
+actuator
+adr
+agregado em ddd
+agrupam dependencias comuns de um dominio como web ou data jpa em um unico artifact
+anti corruption layer
+apis restful e documentacao openapi swagger
+application properties define
+arquitetura de software essencial
+arquitetura e padroes refactoring guru microservices io
+arquitetura e sistemas distribuidos essencial
+arquitetura limpa refactoring guru
+array tem acesso aleatorio o 1 lista ligada insere e remove nos sem realocar mas acessa em o n
+as dependencias apontam para o dominio que nao conhece frameworks ou infraestrutura
+atomicidade consistencia isolamento e durabilidade as garantias de uma transacao confiavel
+autenticacao autorizacao e seguranca essencial
+autenticacao confirma quem e o usuario autorizacao define o que ele pode fazer
+auto configuracao
+bancos de dados e armazenamento essencial
+bancos nosql mongodb manual
+bancos relacionais e sql postgresql docs
+bcrypt e usado para
+bdd foca em
+bean validation usa anotacoes como
+bfs
+bfs explora por niveis com fila dfs aprofunda um caminho com pilha ou recursao
+bfs usa
+boas praticas de seguranca owasp top ten
+bounded context e
+busca binaria em array ordenado
+cabecalho payload e assinatura codificados em base64url e separados por pontos
+cache em memoria redis docs
+camada de dominio deve
+cap em particao de rede escolhe se
+casos de uso que orquestram o dominio sem detalhes de ui ou persistencia
+centraliza roteamento autenticacao limitacao e observabilidade na entrada dos servicos
+centralizar a criacao de objetos escondendo a classe concreta do cliente
+chaves
+checked vs unchecked exception
+checklist de estudo redes e internet
+checklist de leitura
+ci cd github actions
+ci vs cd
+circuit breaker
+circuit breaker serve para
+clean architecture dependencias
+cobertura 100 garante
+coesao alta significa
+com anotacoes bean validation no dto e valid no parametro do controller
+com enablescheduling e scheduled configurando fixedrate fixeddelay ou cron
+com encadeamento ou sondagem mantendo varios valores associados ao mesmo hash
+com git reset soft head 1 o commit sai do historico e as mudancas permanecem no indice
+com tokens anti csrf samesite cookies e verificacao da origem da requisicao
+comando git para integrar branch
+como agendar tarefas no spring
+como desfazer um commit local sem perder as alteracoes
+como evitar injecao de sql
+como funciona um laco for
+como injetar segredos em um container
+como mitigar csrf
+como o padrao strategy ajuda
+como um indice acelera uma consulta
+como uma saga mantem consistencia
+como uma tabela hash trata colisoes
+como validar um corpo de requisicao
+compilar gera codigo executavel antes da execucao interpretar traduz instrucoes enquanto o programa roda
+completablefuture permite
+complexidade operacional contratos de rede e consistencia distribuida
+comunicacao assincrona kafka rabbitmq
+concorrencia e virtual threads dev java
+construcao de apis e comunicacao essencial
+consulta parametrizada
+containerizacao docker docs
+contrato openapi
+controle de acesso spring security
+controller rest
+coordena transacoes locais com acoes compensatorias quando uma etapa falha
+cors controla
+credenciais no repositorio podem ser lidas por qualquer pessoa com acesso ao codigo e exigem rotacao imediata
+descreve endpoints esquemas e respostas permitindo documentacao e geracao de clientes
+devops nuvem e observabilidade essencial
+dfs usa tipicamente
+diagnosticar dns
+diferenca http vs https
+diferenca merge vs rebase
+dns e redes cloudflare learning
+docker image vs container
+dockerfile multi stage
+e a capacidade de tratar objetos de tipos diferentes pela mesma interface com comportamentos especificos
+e a configuracao automatica de beans com base nas dependencias e propriedades presentes
+e a execucao de script malicioso no navegador por conteudo nao sanitizado
+e a interceptacao secreta da comunicacao entre duas partes normalmente para ler ou alterar dados
+e a menor unidade executavel do kubernetes agrupando um ou mais conteineres
+e a pratica de integrar e validar mudancas com builds e testes automatizados a cada commit
+e a remocao de informacoes de tipo generico em tempo de execucao pelo compilador java
+e a sintaxe que testa o tipo e ja declara a variavel tipada na mesma expressao
+e descrever e provisionar infraestrutura em arquivos versionados em vez de configurar manualmente
+e manter o contrato existente funcionando enquanto novas funcionalidades sao adicionadas
+e o estado em que a entidade esta associada ao entitymanager e alteracoes sao sincronizadas com o banco
+e o mecanismo pelo qual o container fornece as colaboracoes de um objeto em vez de cria las internamente
+e um callback http enviado por um sistema para notificar outro sobre um evento
+e um mecanismo do navegador que controla quais origens podem acessar recursos de outra origem
+e um modelo de acesso no qual permissoes sao atribuidas a papeis e usuarios recebem esses papeis
+e um nome associado a um valor que pode ser lido e alterado durante a execucao
+e um objetivo de nivel de servico que define o comportamento esperado para os usuarios
+e um teste que falha intermitentemente sem mudanca de codigo geralmente por tempo ou ordem
+e uma estrutura definida pelos seus comportamentos escondendo os detalhes de implementacao
+e uma excecao que o compilador obriga a tratar ou declarar indicando uma condicao recuperavel
+e uma funcao que depende apenas dos argumentos e nao produz efeitos colaterais observaveis
+e uma instancia de um programa em execucao com memoria estado e identificador proprios
+ecossistema spring spring boot docs
+ela chama a si propria para resolver subproblemas e precisa de um caso base para terminar
+ela verifica o comportamento observavel e falha com uma mensagem que explica o problema
+ele mapeia valores de colunas para localizacoes fisicas evitando varredura completa da tabela
+ele repete um bloco enquanto uma condicao for verdadeira com inicializacao condicao e atualizacao
+em sistemas distribuidos nao e possivel garantir simultaneamente consistencia forte disponibilidade e tolerancia a particoes
+endpoints de operacao como health info e metrics para monitorar a aplicacao
+escrever um teste que falha implementar o minimo para passar e refatorar mantendo os testes verdes
+estado compartilhado cria dependencia entre testes e torna a ordem de execucao relevante
+estruturas de dados essencial
+evita o custo de offset em tabelas grandes usando o ultimo registro como ponto de referencia
+exemplos praticos
+exige um segundo elemento alem da senha como codigo temporario ou chave fisica
+extrair porta
+fifo o primeiro elemento inserido e o primeiro removido
+fila de prioridade
+fila queue segue
+filtra linhas de texto que casam com um padrao informado
+flaky test e
+fluxo de pull request
+frameworks web e apis spring mvc
+fundamentos de redes e internet essencial
+garante a integridade referencial entre tabelas impedindo referencias invalidas
+garante entrega confiavel e ordenada com handshake retransmissao e controle de fluxo
+garante que o metodo sobrescreve um metodo da superclasse ou interface falhando na compilacao se nao
+gerencia uma transacao em torno do metodo com commit no sucesso e rollback em excecao nao tratada
+gerenciadores de dependencias maven gradle
+get put e delete produzem o mesmo efeito final mesmo quando repetidos
+git e controle de versao pro git
+github actions roda em
+graphql resolve over fetching como
+grpc usa qual formato
+guia de estudo
+guia pratico de redes e internet
+hash de senha
+hashmap
+hashmap complexidade media get put
+health check
+heap e usado para
+hexagonal usa
+horizontal scaling significa
+hospedagem de codigo github docs
+http e web mdn web docs
+iac significa
+idempotencia em consumidor de fila evita
+idempotencia em put significa
+identifica cada linha de uma tabela de forma unica e nao nula
+implementa fila de prioridade mantendo a raiz como menor ou maior elemento
+imutabilidade
+indica que o servico esta temporariamente indisponivel por sobrecarga ou manutencao
+indice composto
+indice composto a b ajuda query por b sozinho
+inner join retorna apenas correspondencias left join mantem todas as linhas da tabela a esquerda
+inspecionar handshake tls
+interrompe chamadas repetidas a um servico instavel para evitar falha em cascata
+inversao de dependencia
+isola o dominio de frameworks e infraestrutura por meio de portas e adaptadores
+java core e poo oracle docs
+java moderno essencial
+join explicito
+jparepository
+jwt contem
+kubernetes service serve para
+libera automaticamente objetos que nao sao mais alcancaveis pela aplicacao
+lifo o ultimo elemento inserido e o primeiro removido
+limita o numero de requisicoes por cliente para proteger a api contra abuso e sobrecarga
+linguagem de programacao e codigo essencial
+liveness probe
+logs estruturados facilitam
+logs metricas e traces usados para entender o comportamento do sistema
+map transforma cada elemento em outro flatmap transforma e achata colecoes aninhadas
+microservicos exigem
+microsservicos e resiliencia
+mock de servico
+mock serve para
+mockito e usado para
+modulos de alto nivel devem depender de abstracoes nao de implementacoes concretas
+mongodb e classificado como
+mostra o plano escolhido pelo otimizador os tempos reais e permite encontrar gargalos
+normalizacao serve para
+notifica automaticamente objetos interessados quando um assunto muda de estado
+o cookie e armazenado no cliente a sessao mantem o estado no servidor e normalmente e referenciada por um cookie de id
+o limite superior assintotico do crescimento do tempo ou espaco com o tamanho da entrada
+o log n em um array ordenado
+o que acontece no 3 way handshake do tcp
+o que afirma o teorema cap
+o que caracteriza uma api rest
+o que caracteriza uma bst
+o que caracteriza uma funcao recursiva
+o que contem um jwt
+o que descreve a notacao big o
+o que diz o principio da responsabilidade unica
+o que e autenticacao em dois fatores
+o que e auto configuracao
+o que e auto configuracao no spring boot
+o que e clean code
+o que e compatibilidade retroativa
+o que e cors
+o que e cqrs
+o que e imutabilidade
+o que e infraestrutura como codigo
+o que e injecao de dependencias
+o que e integracao continua
+o que e lazy loading
+o que e multi stage build
+o que e o estado managed de uma entidade
+o que e o principio ocp
+o que e openapi
+o que e parameterizedtest
+o que e passwordencoder
+o que e pattern matching para instanceof
+o que e polimorfismo
+o que e rbac
+o que e rebase
+o que e sse
+o que e ttl no dns
+o que e ttl no redis
+o que e type erasure
+o que e um adr
+o que e um ataque man in the middle
+o que e um certificado x 509
+o que e um circuit breaker
+o que e um consumer group no kafka
+o que e um dispatcherservlet
+o que e um dominio rico
+o que e um indice
+o que e um pod
+o que e um port em arquitetura hexagonal
+o que e um processo
+o que e um proxy reverso
+o que e um pull request
+o que e um record em java
+o que e um refresh token
+o que e um slo
+o que e um starter no spring boot
+o que e um teste instavel
+o que e um teste unitario
+o que e um tipo abstrato de dados
+o que e um webhook
+o que e um workflow
+o que e uma excecao checked
+o que e uma funcao pura
+o que e uma interface funcional
+o que e uma lambda
+o que e uma migration
+o que e uma variavel
+o que e uma virtual thread
+o que e uma window function
+o que e validado em um certificado tls
+o que e xss
+o que evita leituras sujas
+o que faz o comando grep
+o que faz o padrao observer
+o que faz override
+o que faz transactional
+o que faz um circuit breaker
+o que faz um coletor de lixo
+o que faz um mock
+o que faz um servidor dns
+o que faz uma chave primaria
+o que indica o status http 503
+o que indica status 404
+o que mede a cobertura de codigo
+o que o actuator disponibiliza
+o que o dns faz
+o que pertence a camada de aplicacao
+o que propoe o principio de inversao de dependencia
+o que sao virtual threads
+o que significa acid
+o que significa imutabilidade
+o que torna uma boa assercao
+o salt impede que senhas iguais gerem o mesmo hash e dificulta ataques com tabelas pre computadas
+oauth2 e para
+oidc adiciona ao oauth2
+onde nao guardar secrets
+openapi serve para
+opentelemetry fornece
+optional serve para
+paginacao por cursor
+para cada no valores menores ficam a esquerda e maiores a direita
+para evitar degenerar em lista e manter operacoes em o log n
+para evoluir contratos sem quebrar clientes que ainda usam a versao anterior
+para expor health endpoint use
+para limitar dados obsoletos garantindo que informacoes antigas sejam eventualmente atualizadas
+para permitir mudar um modulo sem exigir alteracoes em muitos outros
+para que serve beforeeach no junit 5
+para que serve o explain analyze
+para que serve o protocolo tcp
+para que serve o rate limiting
+para que serve o tls
+para que serve optional
+para que serve service discovery
+para que serve um health check
+para que serve um heap binario
+para que serve uma chave estrangeira
+para que serve uma especificacao openapi
+para que servem os starters
+para que servem profiles
+para que servem sealed classes
+para que usar cache
+para restaurar rapidamente a versao anterior quando uma mudanca causa regressao
+pattern matching em switch melhora
+permite que orquestradores e balanceadores verifiquem se a instancia esta pronta para receber trafego
+permite que servicos encontrem instancias disponiveis sem enderecos fixos
+permite que uma aplicacao obtenha acesso delegado a recursos sem receber as credenciais do usuario
+permite trocar um algoritmo em tempo de execucao sem alterar quem o utiliza
+permitem ativar configuracoes diferentes por ambiente como dev test e prod
+pilha stack segue
+pior caso hashmap colisoes
+pipeline ci
+piramide de testes
+por que balancear uma arvore
+por que manter deployments reversiveis
+por que nao versionar segredos
+por que reduzir o acoplamento
+por que testes nao devem compartilhar estado
+por que um cache precisa de ttl
+por que usar salt ao armazenar senhas
+por que usar testcontainers
+por que versionar uma api
+por variaveis de ambiente ou volumes de segredos gerenciados sem embuti los na imagem
+prepara o cenario antes de cada teste reduzindo repeticao e estado compartilhado
+principio s do solid
+profile
+quais sao os metodos http mais comuns
+quais sao os tres pilares da observabilidade
+qual a complexidade da busca binaria
+qual a diferenca entre array e lista ligada
+qual a diferenca entre autenticacao e autorizacao
+qual a diferenca entre bfs e dfs
+qual a diferenca entre compilar e interpretar
+qual a diferenca entre cookie e sessao
+qual a diferenca entre imagem e container
+qual a diferenca entre inner join e left join
+qual a diferenca entre map e flatmap
+qual a funcao de um proxy reverso
+qual a funcao do padrao repository
+qual a ideia da piramide de testes
+qual a intencao do padrao factory
+qual a ordem de uma fila
+qual a ordem de uma pilha
+qual a regra de dependencia da clean architecture
+qual a vantagem da arquitetura hexagonal
+qual a vantagem de um build multi stage
+qual a vantagem de um monolito bem modularizado
+qual anotacao combina configuration e auto config
+qual anotacao marca classe de configuracao
+qual anotacao marca entidade jpa
+qual anotacao spring valida campos de dto
+qual arquivo define dependencias no maven
+qual arquivo define imagem docker
+qual camada do modelo osi e responsavel pelo roteamento de pacotes
+qual comando integra mudancas de uma branch em outra criando merge commit
+qual comando lista processos no linux
+qual complexidade de busca em hashmap caso medio
+qual encoder e recomendado para senhas
+qual estrutura e ideal para cache lru
+qual ferramenta cria mocks em java
+qual fluxo e recomendado para contribuir em projeto open source
+qual fluxo oauth2 e recomendado para apps web com backend
+qual header carrega o token jwt tipicamente
+qual interface funcional representa funcao que recebe t e retorna r
+qual join retorna apenas linhas com correspondencia em ambas tabelas
+qual metodo http e idempotente
+qual metodo http e idempotente por padrao para atualizar recurso completo
+qual metodo http e tipicamente usado para criar um recurso
+qual nivel de isolamento evita leituras sujas
+qual nivel de isolamento evita phantom reads
+qual o ciclo do tdd
+qual o custo principal de microsservicos
+qual o escopo padrao de um bean spring
+qual o objetivo da normalizacao
+qual o papel de um api gateway
+qual o papel do oauth2
+qual padrao coordena transacao distribuida entre servicos
+qual padrao cria objetos sem expor logica de instanciacao
+qual padrao desacopla produtores e consumidores
+qual padrao evita processar evento duplicado com efeito duplo
+qual padrao permite trocar algoritmo em runtime
+qual pratica mitiga sql injection
+qual principio diz dependa de abstracoes nao de implementacoes
+qual principio solid trata de extensao sem modificacao
+qual proporcao de linhas ou ramificacoes foi executada pelos testes sem garantir ausencia de bugs
+qual recurso java 21 e ideal para muitas tarefas bloqueantes
+qual registro dns mapeia nome para ipv4
+qual status code indica sem conteudo apos delete
+qual teste e mais rapido e isolado
+qual vantagem da paginacao por cursor
+qual vulnerabilidade permite injecao de scripts no browser
+quando o dominio tem estrutura variavel e o acesso por documento e mais natural que joins relacionais
+quando o produtor nao precisa da resposta imediata e deseja desacoplar e absorver picos de carga
+quando o teste precisa de dependencias reais como postgresql ou kafka em ambiente isolado
+quando preferir embedding em mongodb
+quando um banco de documentos e util
+quando usar fila message broker
+quando usar filas em vez de chamadas sincronas
+quando usar nosql
+quando usar testcontainers
+rate limiting protege contra
+rbac significa
+readiness probe
+recebe requisicoes dos clientes e as encaminha para backends podendo terminar tls e balancear carga
+record e
+record pode ser mutavel
+record validacao
+recursos identificados por uri uso dos verbos http e representacoes como json
+redis e tipicamente usado como
+reduz o tamanho da imagem final separando ferramentas de compilacao do runtime
+reduz redundancia e anomalias de atualizacao organizando os dados em tabelas relacionadas
+refatorar recursao
+referencias e aprofundamento
+repository
+repository pattern
+representa explicitamente um valor que pode estar ausente evitando retornos null
+restringem quais classes podem estender uma hierarquia permitindo analise exaustiva
+scheduler
+sealed class
+separa os modelos de escrita e leitura para permitir otimizacoes independentes
+separacao de responsabilidades evita
+server sent events um fluxo http unidirecional do servidor para o navegador
+significa que o estado de um objeto nao pode mudar depois de criado reduzindo efeitos colaterais
+simplicidade de deploy e depuracao com fronteiras internas claras
+singleton uma unica instancia por contexto de aplicacao
+sistemas distribuidos e microsservicos microservices io
+spring boot essencial
+starter
+status code para recurso criado
+status correto
+strategy
+strategy pattern permite
+stream parallel pode
+stream vs loop
+streams
+streams api serve para
+substitui uma dependencia por um objeto controlado permitindo verificar chamadas e simular respostas
+tcp vs udp
+tdd ciclo
+ter muitos testes unitarios rapidos menos testes de integracao e poucos testes end to end
+testa uma unidade pequena de codigo de forma isolada e rapida
+testabilidade melhora com
+testcontainers e mais adequado para
+teste de integracao
+teste de integracao valida
+teste e2e valida
+teste unitario
+testes automatizados essencial
+testes de integracao testcontainers
+testes unitarios junit 5 e mockito
+text block
+thread safety significa
+threads leves gerenciadas pela jvm que permitem muitas tarefas bloqueantes com baixo custo
+timeout serve para
+tokens e padroes jwt io oauth 2 0
+traduz nomes de dominio em enderecos ip e informa o ttl do registro
+transacao
+transactional em metodo de service garante
+tratar excecao
+treemap complexidade
+um modelo que encapsula regras de negocio e invariantes nas entidades e objetos de valor
+um nivel de isolamento como read committed impede que uma transacao veja alteracoes nao confirmadas de outra
+um registro de decisao de arquitetura com contexto decisao e consequencias
+uma classe deve ter apenas um motivo para mudar concentrando uma responsabilidade
+uma classe imutavel cujos componentes geram automaticamente construtor getters equals hashcode e tostring
+uma funcao anonima que pode ser passada como valor para apis funcionais
+usando consultas parametrizadas e validacao de entrada nunca concatenando dados do usuario na sql
+verificacao jwt
+virtual thread
+virtual threads
+virtual threads sao mais indicadas para
+webhook e
+websocket e adequado para

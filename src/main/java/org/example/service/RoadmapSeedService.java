@@ -276,7 +276,7 @@ public class RoadmapSeedService {
                         s("React e TypeScript",
                                 t("React: componentes e hooks", "Componentes funcionais, estado, efeitos e composicao.", "https://react.dev/learn"),
                                 t("TypeScript: tipos e generics", "Tipagem, interfaces, generics e narrowing seguro.", "https://www.typescriptlang.org/docs/handbook/intro.html"),
-                                t("Estado e data fetching", "Estado local/global, cache de dados e invalidaÃ§Ã£o.", "https://tanstack.com/query/latest/docs/framework/react/overview")),
+                                t("Estado e data fetching", "Estado local/global, cache de dados e invalidacao.", "https://tanstack.com/query/latest/docs/framework/react/overview")),
                         s("Qualidade e entrega",
                                 t("Testes de frontend", "Testes de componentes e comportamento com Vitest/Testing Library.", "https://vitest.dev/guide/"),
                                 t("Build, performance e deploy", "Bundle, code splitting, metricas e publicacao.", "https://vitejs.dev/guide/"))),
@@ -289,7 +289,7 @@ public class RoadmapSeedService {
                                 t("TCP/IP, HTTP e TLS", "Camadas de rede, handshake, HTTPS e certificados.", "https://developer.mozilla.org/en-US/docs/Web/HTTP/Overview"),
                                 t("DNS e roteamento", "Resolucao de nomes, TTL, balanceamento e proxies.", "https://www.cloudflare.com/learning/dns/what-is-dns/")),
                         s("Algoritmos e estruturas de dados",
-                                t("Complexidade e Big-O", "Analise de tempo/espaaco e comparacao de algoritmos.", "https://www.bigocheatsheet.com/"),
+                                t("Complexidade e Big-O", "Analise de tempo/espaco e comparacao de algoritmos.", "https://www.bigocheatsheet.com/"),
                                 t("Estruturas de dados essenciais", "Arrays, listas, hash maps, arvores, grafos e filas.", "https://visualgo.net/en"),
                                 t("Git e colaboracao avancada", "Rebase, cherry-pick, conflitos e estrategias de branch.", "https://git-scm.com/docs"))),
 

@@ -96,6 +96,13 @@ public class SummaryService {
     }
 
     @Transactional
+    public Summary updateSourceUrl(Long id, String sourceUrl) {
+        Summary s = findById(id);
+        s.setSourceUrl(sourceUrl == null || sourceUrl.isBlank() ? null : sourceUrl.trim());
+        return repository.save(s);
+    }
+
+    @Transactional
     public void delete(Long id) {
         Summary summary = findById(id);
         List<RoadmapNode> refs = roadmapNodeRepository.findBySummary_Id(id);

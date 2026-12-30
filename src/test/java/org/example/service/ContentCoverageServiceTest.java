@@ -15,6 +15,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -129,34 +130,71 @@ class ContentCoverageServiceTest {
         assertTrue(ContentCoverageService.isComplete(eightHeaders));
     }
 
+    /** Resumo CCS com 8 secoes e corpo substancial acima do piso do gate (Etapa M1). */
     private String ccsContent() {
-        return "## Visao geral\n\nResumo real do tema com contexto e motivacao.\n\n"
-                + "## Conceitos-chave\n\n- Conceito A: definicao objetiva.\n- Conceito B: definicao objetiva.\n\n"
-                + "## Funcionamento interno\n\nFluxo detalhado passo a passo do mecanismo.\n\n"
-                + "## Exemplo pratico\n\n```java\nint exemplo = 1;\n```\n\n"
-                + "## Boas praticas\n\nValidar entradas, medir antes de otimizar e testar falhas.\n\n"
-                + "## Erros comuns\n\nConfundir requisitos com implementacao e ignorar observabilidade.\n\n"
-                + "## Pontos-chave de revisao\n\n- Explicar o fluxo com suas palavras.\n\n"
-                + "## Referencias\n\nDocumentacao oficial do projeto.\n";
+        String filler = " Este ponto e detalhado com criterios verificaveis, contrapartidas de "
+                + "implementacao, exemplo observavel e consequencia pratica quando ignorado em projetos reais.";
+        StringBuilder sb = new StringBuilder();
+        String[] bodies = {
+                "Visao geral do no com contexto, motivacao, fronteira de aplicacao e o problema concreto que resolve"
+                        + filler + filler,
+                "- Conceito A: definicao operacional, invariantes e unidade de medida." + filler + filler
+                        + "\n- Conceito B: relacao com o conceito A, limites e excecoes conhecidas." + filler,
+                "Fluxo interno passo a passo: entrada, validacao, transformacao, persistencia e saida."
+                        + filler + filler + " Cada etapa pode falhar de modo independente e exige tratamento explicito.",
+                "```java\nint exemplo = calcular(parametroValidado);\n```\n\n"
+                        + "O exemplo acima isola a regra essencial do no e permite reproduzir o comportamento"
+                        + filler + filler,
+                "Validar entradas, medir antes de otimizar, escrever testes de falha, documentar decisoes"
+                        + filler + filler + " e revisar hipoteses com dados reais de execucao.",
+                "Confundir responsabilidades, ignorar casos de borda, acoplar regra a infraestrutura"
+                        + filler + filler + " e omitir observabilidade nos caminhos criticos.",
+                "- Explicar o mecanismo com proprias palavras." + filler + filler
+                        + "\n- Implementar um exemplo minimo e testar uma falha injetada." + filler,
+                "Documentacao oficial, guia de referencia da tecnologia, notas de versao e exemplos"
+                        + filler + filler + " mantidos pelo projeto upstream."
+        };
+        String[] headers = ContentCoverageService.CCS_SECTIONS.toArray(new String[0]);
+        for (int i = 0; i < headers.length; i++) {
+            if (sb.length() > 0) sb.append("\n\n");
+            sb.append("## ").append(headers[i]).append("\n\n").append(bodies[i]);
+        }
+        sb.append("\n\n<!-- node-pack:v1 -->\n");
+        return sb.toString();
     }
 
-    private Question realQuestion() {
-        Question q = new Question();
-        q.setText("Qual alternativa descreve o comportamento correto?");
-        return q;
+    private List<Question> realQuestions(Topic topic, int count) {
+        List<Question> qs = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            Question q = new Question();
+            q.setText("Questao especifica " + i + " sobre " + topic.getName() + " do no?");
+            q.setTopic(topic);
+            qs.add(q);
+        }
+        return qs;
     }
 
-    private Flashcard realFlashcard() {
-        Flashcard f = new Flashcard();
-        f.setFront("O que e o conceito?");
-        f.setBack("Definicao real.");
-        return f;
+    private List<Flashcard> realFlashcards(Topic topic, int count) {
+        List<Flashcard> fs = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            Flashcard f = new Flashcard();
+            f.setFront("Frente especifica " + i + " de " + topic.getName() + "?");
+            f.setBack("Resposta detalhada " + i + " do no.");
+            f.setTopic(topic);
+            fs.add(f);
+        }
+        return fs;
     }
 
-    private org.example.entity.Exercise realExercise() {
-        org.example.entity.Exercise e = new org.example.entity.Exercise();
-        e.setTitle("Exercicio pratico de aplicacao");
-        return e;
+    private List<org.example.entity.Exercise> realExercises(Topic topic, int count) {
+        List<org.example.entity.Exercise> es = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            org.example.entity.Exercise e = new org.example.entity.Exercise();
+            e.setTitle("Exercicio especifico " + i + " de " + topic.getName());
+            e.setTopic(topic);
+            es.add(e);
+        }
+        return es;
     }
 
     private RoadmapNode nodeWith(Topic topic, Summary summary) {
@@ -185,9 +223,9 @@ class ContentCoverageServiceTest {
         summary.setContent(ccsContent());
         summary.setTopic(topic);
 
-        when(questionService.findAll(1L, null)).thenReturn(Collections.nCopies(5, realQuestion()));
-        when(flashcardService.findAll(1L)).thenReturn(Collections.nCopies(3, realFlashcard()));
-        when(exerciseService.findAll(1L, null)).thenReturn(Collections.nCopies(1, realExercise()));
+        when(questionService.findAll(1L, null)).thenReturn(realQuestions(topic, 5));
+        when(flashcardService.findAll(1L)).thenReturn(realFlashcards(topic, 3));
+        when(exerciseService.findAll(1L, null)).thenReturn(realExercises(topic, 1));
 
         NodeCoverage coverage = nodeService.coverageOf(nodeWith(topic, summary));
         assertTrue(coverage.complete());
@@ -204,7 +242,7 @@ class ContentCoverageServiceTest {
         summary.setTitle("HTTP");
         summary.setContent("texto curto");
 
-        when(questionService.findAll(1L, null)).thenReturn(Collections.nCopies(2, realQuestion()));
+        when(questionService.findAll(1L, null)).thenReturn(realQuestions(topic, 2));
         when(flashcardService.findAll(1L)).thenReturn(Collections.emptyList());
         when(exerciseService.findAll(1L, null)).thenReturn(Collections.emptyList());
 
@@ -227,9 +265,9 @@ class ContentCoverageServiceTest {
         summary.setContent(ccsContent());
         summary.setTopic(topic);
 
-        when(questionService.findAll(1L, null)).thenReturn(Collections.nCopies(5, realQuestion()));
-        when(flashcardService.findAll(1L)).thenReturn(Collections.nCopies(3, realFlashcard()));
-        when(exerciseService.findAll(1L, null)).thenReturn(Collections.nCopies(1, realExercise()));
+        when(questionService.findAll(1L, null)).thenReturn(realQuestions(topic, 5));
+        when(flashcardService.findAll(1L)).thenReturn(realFlashcards(topic, 3));
+        when(exerciseService.findAll(1L, null)).thenReturn(realExercises(topic, 1));
 
         RoadmapNode node = nodeWith(topic, summary);
         node.setDocsUrl(null);
@@ -257,21 +295,21 @@ class ContentCoverageServiceTest {
                 + "## Pontos-chave de revisao\n\nChecklist de revisao para HTTP: o que voce deve saber de cor.\n\n"
                 + "## Referencias\n\nReferencias oficiais e materiais de aprofundamento sobre HTTP.\n";
         summary.setContent(genericBody);
-        Question genericQ = realQuestion();
-        genericQ.setTags(List.of("seed", "generico"));
-        Flashcard genericF = realFlashcard();
-        genericF.setTags(List.of("seed", "generico"));
-        org.example.entity.Exercise genericE = realExercise();
-        genericE.setTags(List.of("seed", "generico"));
+        List<Question> genericQs = realQuestions(topic, 5);
+        genericQs.forEach(q -> q.setTags(List.of("seed", "generico", "node-pack")));
+        List<Flashcard> genericFs = realFlashcards(topic, 3);
+        genericFs.forEach(f -> f.setTags(List.of("seed", "generico", "node-pack")));
+        List<org.example.entity.Exercise> genericEs = realExercises(topic, 1);
+        genericEs.forEach(e -> e.setTags(List.of("seed", "generico", "node-pack")));
 
-        when(questionService.findAll(1L, null)).thenReturn(Collections.nCopies(8, genericQ));
-        when(flashcardService.findAll(1L)).thenReturn(Collections.nCopies(5, genericF));
-        when(exerciseService.findAll(1L, null)).thenReturn(Collections.nCopies(2, genericE));
+        when(questionService.findAll(1L, null)).thenReturn(genericQs);
+        when(flashcardService.findAll(1L)).thenReturn(genericFs);
+        when(exerciseService.findAll(1L, null)).thenReturn(genericEs);
 
         NodeCoverage coverage = nodeService.coverageOf(nodeWith(topic, summary));
         assertFalse(coverage.complete());
         assertFalse(coverage.summaryComplete());
-        assertEquals(ContentReadiness.STATUS_GENERIC, coverage.contentStatus());
+        assertEquals(ContentReadiness.STATUS_EMPTY, coverage.contentStatus());
         assertEquals(0, coverage.realQuestions());
         assertEquals(0, coverage.realFlashcards());
         assertEquals(0, coverage.realExercises());
@@ -279,8 +317,45 @@ class ContentCoverageServiceTest {
     }
 
     @Test
+    void nodeCoverage_rejectsMacroSignaturesAndSkeletonAndDuplicates() {
+        Topic topic = new Topic();
+        topic.setId(1L);
+        topic.setName("HTTP");
+        Summary summary = new Summary();
+        summary.setId(2L);
+        summary.setTitle("HTTP");
+        summary.setContent("## Visao geral\n\n- O que e e por que importa.\n\n"
+                + "## Conceitos-chave\n\n- Termos e mecanismos principais.\n\n"
+                + "## Funcionamento interno\n\nAprofunde lendo a documentacao oficial e experimentando um exemplo pequeno.\n\n"
+                + "## Exemplo pratico\n\nReproduza o conceito em um projeto pequeno.\n\n"
+                + "## Boas praticas\n\nComece simples e evolua.\n\n"
+                + "## Erros comuns\n\nIgnorar requisitos e copiar solucoes.\n\n"
+                + "## Pontos-chave de revisao\n\n- Consigo explicar o conceito com minhas palavras.\n\n"
+                + "## Referencias\n\nDocumentacao oficial nao informada.\n");
+        summary.setTopic(topic);
+        Question macroQuestion = new Question();
+        macroQuestion.setText("O que faz um servidor DNS?");
+        macroQuestion.setTopic(topic);
+        macroQuestion.setTags(List.of("curado", "seed", "Fundamentos de computação, redes e internet"));
+        Question duplicate = realQuestions(topic, 1).get(0);
+
+        when(questionService.findAll(1L, null)).thenReturn(List.of(macroQuestion, duplicate, duplicate));
+        when(flashcardService.findAll(1L)).thenReturn(List.of());
+        when(exerciseService.findAll(1L, null)).thenReturn(List.of());
+
+        NodeCoverage coverage = nodeService.coverageOf(nodeWith(topic, summary));
+        assertFalse(coverage.complete());
+        assertFalse(coverage.summaryComplete());
+        // Apenas o item especifico nao-macro/unico e contado (duplicata colapsada, assinatura macro rejeitada).
+        assertEquals(1, coverage.realQuestions());
+        assertEquals(ContentReadiness.STATUS_GENERIC, coverage.contentStatus());
+    }
+
+    @Test
     void isRealSummaryContent_rejectsGenericAndEmptyBodies() {
-        assertFalse(ContentReadiness.isRealSummaryContent(ccsContent().replace("Resumo real do tema com contexto e motivacao.", "")));
+        String blankSection = ccsContent()
+                .replaceAll("(?s)(## Visao geral\\n\\n).*?(\\n\\n## Conceitos-chave)", "$1$2");
+        assertFalse(ContentReadiness.isRealSummaryContent(blankSection));
         assertFalse(ContentReadiness.isRealSummaryContent("## Visao geral\n\nVisao geral do tema X: conceitos fundamentais, motivacao e onde aplicar no dia a dia."));
         assertTrue(ContentReadiness.isRealSummaryContent(ccsContent()));
     }
@@ -293,9 +368,12 @@ class ContentCoverageServiceTest {
     }
 
     private void mockCompleteCounts(long topicId) {
-        when(questionService.findAll(topicId, null)).thenReturn(Collections.nCopies(5, realQuestion()));
-        when(flashcardService.findAll(topicId)).thenReturn(Collections.nCopies(3, realFlashcard()));
-        when(exerciseService.findAll(topicId, null)).thenReturn(Collections.nCopies(1, realExercise()));
+        Topic topic = new Topic();
+        topic.setId(topicId);
+        topic.setName("HTTP");
+        when(questionService.findAll(topicId, null)).thenReturn(realQuestions(topic, 5));
+        when(flashcardService.findAll(topicId)).thenReturn(realFlashcards(topic, 3));
+        when(exerciseService.findAll(topicId, null)).thenReturn(realExercises(topic, 1));
     }
 
     @Test

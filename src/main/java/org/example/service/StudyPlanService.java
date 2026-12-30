@@ -41,6 +41,13 @@ public class StudyPlanService {
     private final ReadingProgressRepository readingProgressRepository;
     private final ExerciseCompletionRepository exerciseCompletionRepository;
     private final ContentCoverageService coverageService;
+    /** Filtro de itens reais do no (Etapa M1); ausente em testes unitarios com mocks. */
+    private NodeContentCatalogService catalogService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCatalogService(NodeContentCatalogService catalogService) {
+        this.catalogService = catalogService;
+    }
 
     @org.springframework.beans.factory.annotation.Value("${studynotify.study-plan.min-quiz-score:70}")
     private int minQuizScore = 70;
@@ -365,14 +372,14 @@ public class StudyPlanService {
             saveTask(read);
         }
         if (!present.contains(StudyPlanTask.TYPE_ANSWER_QUESTIONS)) {
-            int availableQuestions = topicId == null ? 0 : nullSafe(questionRepository.findByTopicId(topicId)).size();
+            int availableQuestions = topicId == null ? 0 : realQuestions(topicId).size();
             StudyPlanTask questions = newTask(plan, StudyPlanTask.TYPE_ANSWER_QUESTIONS, order++,
                     Math.min(goal.getDailyQuestions(), availableQuestions), topicId, nodeId);
             questions.setMinScore(minQuizScore);
             saveTask(questions);
         }
         if (!present.contains(StudyPlanTask.TYPE_DO_EXERCISE)) {
-            List<Exercise> exercises = topicId == null ? List.of() : nullSafe(exerciseRepository.findByTopicId(topicId));
+            List<Exercise> exercises = topicId == null ? List.of() : realExercises(topicId);
             int exerciseTarget = Math.min(Math.min(goal.getDailyExercises(), dailyExerciseCap), exercises.size());
             StudyPlanTask exercise = newTask(plan, StudyPlanTask.TYPE_DO_EXERCISE, order++, exerciseTarget, topicId, nodeId);
             exercise.setExerciseId(exercises.isEmpty() ? null : exercises.get(0).getId());
@@ -380,8 +387,13 @@ public class StudyPlanService {
         }
         if (!present.contains(StudyPlanTask.TYPE_REVIEW_FLASHCARDS)) {
             long due = 0;
-            try { due = topicId == null ? 0 : flashcardRepository.findDueByTopic(LocalDate.now(), topicId).size(); }
-            catch (Exception e) { log.warn("Falha ao contar flashcards devidos (topicId={}): {}", topicId, e.getMessage()); }
+            try {
+                if (topicId != null) {
+                    Set<Long> realIds = new HashSet<>(realFlashcardIds(topicId));
+                    due = flashcardRepository.findDueByTopic(LocalDate.now(), topicId).stream()
+                            .filter(f -> realIds.contains(f.getId())).count();
+                }
+            } catch (Exception e) { log.warn("Falha ao contar flashcards devidos (topicId={}): {}", topicId, e.getMessage()); }
             StudyPlanTask flashcards = newTask(plan, StudyPlanTask.TYPE_REVIEW_FLASHCARDS, order++,
                     (int) Math.min(3, due), topicId, nodeId);
             saveTask(flashcards);
@@ -893,22 +905,17 @@ public class StudyPlanService {
         m.put("contentStatus", contentStatus);
         m.put("contentMissing", cov == null ? List.of("resumo CCS real", "questoes reais", "flashcards reais", "exercicios reais", "docsUrl") : cov.missing());
         m.put("ready", ContentReadiness.STATUS_READY.equals(contentStatus));
-        int questions = topicId == null ? 0 : nullSafe(questionRepository.findByTopicId(topicId)).size();
-        int flashcards = 0;
+        int questions = topicId == null ? 0 : realQuestions(topicId).size();
+        int flashcards = topicId == null ? 0 : realFlashcards(topicId).size();
         int due = 0;
         if (topicId != null) {
-            try { flashcards = (int) flashcardRepository.countByTopicId(topicId); }
-            catch (Exception e) { log.warn("Falha ao contar flashcards do pacote (topicId={}): {}", topicId, e.getMessage()); }
+            try {
+                Set<Long> realIds = new HashSet<>(realFlashcardIds(topicId));
+                due = (int) flashcardRepository.findDueByTopic(LocalDate.now(), topicId).stream()
+                        .filter(f -> realIds.contains(f.getId())).count();
+            } catch (Exception e) { log.warn("Falha ao contar flashcards devidos do pacote (topicId={}): {}", topicId, e.getMessage()); }
         }
-        if (topicId != null) {
-            try { due = flashcardRepository.findDueByTopic(LocalDate.now(), topicId).size(); }
-            catch (Exception e) { log.warn("Falha ao contar flashcards devidos do pacote (topicId={}): {}", topicId, e.getMessage()); }
-        }
-        int exerciseCount = 0;
-        if (topicId != null) {
-            try { exerciseCount = nullSafe(exerciseRepository.findByTopicId(topicId)).size(); }
-            catch (Exception e) { log.warn("Falha ao contar exercicios do pacote (topicId={}): {}", topicId, e.getMessage()); }
-        }
+        int exerciseCount = topicId == null ? 0 : realExercises(topicId).size();
         m.put("questions", questions);
         m.put("flashcards", flashcards);
         m.put("flashcardsDue", due);
@@ -959,10 +966,34 @@ public class StudyPlanService {
         return m;
     }
 
+    private List<Question> realQuestions(Long topicId) {
+        if (topicId == null) return List.of();
+        if (catalogService != null) return catalogService.realQuestions(topicId);
+        return nullSafe(questionRepository.findByTopicId(topicId));
+    }
+
+    private List<Flashcard> realFlashcards(Long topicId) {
+        if (topicId == null) return List.of();
+        if (catalogService != null) return catalogService.realFlashcards(topicId);
+        return nullSafe(flashcardRepository.findByTopicId(topicId));
+    }
+
+    private List<Long> realFlashcardIds(Long topicId) {
+        if (topicId == null) return List.of();
+        if (catalogService != null) return catalogService.realFlashcardIds(topicId);
+        return realFlashcards(topicId).stream().map(Flashcard::getId).filter(Objects::nonNull).toList();
+    }
+
+    private List<Exercise> realExercises(Long topicId) {
+        if (topicId == null) return List.of();
+        if (catalogService != null) return catalogService.realExercises(topicId);
+        return nullSafe(exerciseRepository.findByTopicId(topicId));
+    }
+
     private List<Map<String, Object>> pickQuestions(Long topicId, int limit) {
         if (topicId == null) return List.of();
         try {
-            List<Question> all = nullSafe(questionRepository.findByTopicId(topicId));
+            List<Question> all = realQuestions(topicId);
             return all.stream().limit(limit).map(q -> {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("id", q.getId());
@@ -980,7 +1011,9 @@ public class StudyPlanService {
     private List<Map<String, Object>> pickFlashcards(Long topicId, int limit) {
         if (topicId == null) return List.of();
         try {
+            Set<Long> realIds = new HashSet<>(realFlashcardIds(topicId));
             return nullSafe(flashcardRepository.findDueByTopic(LocalDate.now(), topicId)).stream()
+                    .filter(f -> realIds.contains(f.getId()))
                     .limit(limit)
                     .map(f -> {
                         Map<String, Object> m = new LinkedHashMap<>();
@@ -998,7 +1031,7 @@ public class StudyPlanService {
     private List<Map<String, Object>> pickExercises(Long topicId, int limit) {
         if (topicId == null) return List.of();
         try {
-            List<Exercise> all = nullSafe(exerciseRepository.findByTopicId(topicId));
+            List<Exercise> all = realExercises(topicId);
             return all.stream().limit(limit).map(ex -> {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("id", ex.getId());

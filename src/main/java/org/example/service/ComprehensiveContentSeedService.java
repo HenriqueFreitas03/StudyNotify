@@ -582,6 +582,8 @@ public class ComprehensiveContentSeedService {
     @Transactional
     public void seedTopic(Topic t) {
         if (t == null || t.getName() == null) return;
+        // Etapa M1: somente os 12 topicos macro recebem seed.
+        if (!MacroTopics.isMacroName(t.getName())) return;
         String content = CONTENT.get(t.getName().trim());
         if (content != null && !content.isBlank()) {
             String title = "Conteudo Abrangente - " + t.getName().trim();

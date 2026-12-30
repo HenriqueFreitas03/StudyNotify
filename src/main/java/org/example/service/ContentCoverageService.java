@@ -36,6 +36,13 @@ public class ContentCoverageService {
     private final RoadmapNodeRepository nodeRepository;
     private final ContentEnrichmentService enrichmentService;
     private final CuratedContentSeedService curatedContentSeedService;
+    /** Seed do catalogo versionado de nos (M2); ausente em testes unitarios com mocks. */
+    private NodeContentCatalogService catalogService;
+
+    @Autowired(required = false)
+    public void setCatalogService(NodeContentCatalogService catalogService) {
+        this.catalogService = catalogService;
+    }
 
     @Value("${studynotify.content.min-questions:15}")
     private int minQuestions = 15;
@@ -173,9 +180,10 @@ public class ContentCoverageService {
         long q = questions.size();
         long f = flashcards.size();
         long e = exercises.size();
-        long realQ = questions.stream().filter(ContentReadiness::isRealQuestion).count();
-        long realF = flashcards.stream().filter(ContentReadiness::isRealFlashcard).count();
-        long realE = exercises.stream().filter(ContentReadiness::isRealExercise).count();
+        // Etapa M1: contagem de prontidao exclui assinaturas macro, genericos e duplicatas normalizadas.
+        long realQ = distinctRealCount(questions, x -> ContentReadiness.isRealNodeQuestion(x, topicId), Question::getText);
+        long realF = distinctRealCount(flashcards, x -> ContentReadiness.isRealNodeFlashcard(x, topicId), org.example.entity.Flashcard::getFront);
+        long realE = distinctRealCount(exercises, x -> ContentReadiness.isRealNodeExercise(x, topicId), org.example.entity.Exercise::getTitle);
         boolean summaryReal = ContentReadiness.isRealSummary(summary);
         String docsUrl = node.getDocsUrl();
         boolean hasDocsUrl = docsUrl != null && !docsUrl.isBlank();
@@ -216,9 +224,9 @@ public class ContentCoverageService {
             long empty = items.stream().filter(c -> ContentReadiness.STATUS_EMPTY.equals(c.contentStatus())).count();
             long missingSummary = items.stream().filter(c -> c.summaryId() == null).count();
             long missingCcs = items.stream().filter(c -> !c.summaryComplete()).count();
-            long missingQuestions = items.stream().filter(c -> c.questions() < nodeMinQuestions).count();
-            long missingFlashcards = items.stream().filter(c -> c.flashcards() < nodeMinFlashcards).count();
-            long missingExercises = items.stream().filter(c -> c.exercises() < nodeMinExercises).count();
+            long missingQuestions = items.stream().filter(c -> c.realQuestions() < nodeMinQuestions).count();
+            long missingFlashcards = items.stream().filter(c -> c.realFlashcards() < nodeMinFlashcards).count();
+            long missingExercises = items.stream().filter(c -> c.realExercises() < nodeMinExercises).count();
             long missingDocs = items.stream().filter(c -> !c.hasDocsUrl()).count();
             Map<String, Object> row = new HashMap<>();
             row.put("roadmapSlug", entry.getKey());
@@ -263,6 +271,9 @@ public class ContentCoverageService {
         String normalizedSlug = (slug == null || slug.isBlank()) ? null : slug.trim().toLowerCase(Locale.ROOT);
         int nodes = 0;
         int summaries = 0;
+        int questionsCreated = 0;
+        int flashcardsCreated = 0;
+        int exercisesCreated = 0;
 
         for (RoadmapNode node : nullSafe(nodeRepository.findAll())) {
             if (!RoadmapService.KIND_TOPIC.equals(node.getKind())) continue;
@@ -271,6 +282,13 @@ public class ContentCoverageService {
                 if (nodeSlug == null || !nodeSlug.equalsIgnoreCase(normalizedSlug)) continue;
             }
             nodes++;
+            if (catalogService != null && catalogService.packFor(node.getTitle()) != null) {
+                Map<String, Object> r = catalogService.seedNode(node);
+                questionsCreated += ((Number) r.get("questionsCreated")).intValue();
+                flashcardsCreated += ((Number) r.get("flashcardsCreated")).intValue();
+                exercisesCreated += ((Number) r.get("exercisesCreated")).intValue();
+                continue;
+            }
             Summary summary = resolveSummary(node);
             Topic topic = resolveTopic(node, summary);
 
@@ -292,7 +310,7 @@ public class ContentCoverageService {
                 summary = summaryService.update(summary.getId(), null, null, topic.getId(), false);
             }
 
-            boolean curated = topic != null && ContentTemplateProvider.isCuratedTopic(topic.getName());
+            boolean curated = topic != null && MacroTopics.isMacroName(topic.getName());
             if (curated && !ContentReadiness.isRealSummary(summary)) {
                 Summary enriched = enrichmentService.enrichSummary(summary.getId(), false);
                 if (enriched != null) summary = enriched;
@@ -323,14 +341,26 @@ public class ContentCoverageService {
         result.put("slug", normalizedSlug == null ? "all" : normalizedSlug);
         result.put("nodes", nodes);
         result.put("summariesCreated", summaries);
-        result.put("questionsCreated", 0);
-        result.put("flashcardsCreated", 0);
-        result.put("exercisesCreated", 0);
+        result.put("questionsCreated", questionsCreated);
+        result.put("flashcardsCreated", flashcardsCreated);
+        result.put("exercisesCreated", exercisesCreated);
         result.put("nodesComplete", complete);
         result.put("nodesGeneric", generic);
         result.put("nodesEmpty", empty);
         result.put("nodesTotal", after.size());
         return result;
+    }
+
+    private static <T> long distinctRealCount(List<T> items,
+                                              java.util.function.Predicate<T> predicate,
+                                              java.util.function.Function<T, String> textExtractor) {
+        Map<String, T> distinct = new java.util.LinkedHashMap<>();
+        for (T item : nullSafe(items)) {
+            if (!predicate.test(item)) continue;
+            String key = ContentReadiness.normalize(textExtractor.apply(item));
+            if (!key.isEmpty()) distinct.putIfAbsent(key, item);
+        }
+        return distinct.size();
     }
 
     private Summary resolveSummary(RoadmapNode node) {

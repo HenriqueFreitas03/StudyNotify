@@ -19,7 +19,7 @@ import static java.util.Map.entry;
 @Service
 public class CuratedContentSeedService {
 
-    private static final Map<String, String[][]> FACTS = Map.ofEntries(
+    static final Map<String, String[][]> FACTS = Map.ofEntries(
             entry("Fundamentos de computação, redes e internet", new String[][]{
                     {"Redes", "O que faz um servidor DNS?", "Traduz nomes de domínio em endereços IP e informa o TTL do registro.", "EASY"},
                     {"HTTP", "O que indica o status HTTP 503?", "Indica que o serviço está temporariamente indisponível, por sobrecarga ou manutenção.", "EASY"},
@@ -166,7 +166,7 @@ public class CuratedContentSeedService {
             })
     );
 
-    private static final Map<String, String[][]> DRILLS = Map.ofEntries(
+    static final Map<String, String[][]> DRILLS = Map.ofEntries(
             entry("Fundamentos de computação, redes e internet", new String[][]{
                     {"Diagnosticar DNS", "Use comandos de terminal para verificar por que um domínio não resolve.", "nslookup exemplo.com\ndig exemplo.com", "1) nslookup exemplo.com\n2) dig exemplo.com A\n3) conferir registro A e TTL", "EASY", "Redes"},
                     {"Inspecionar handshake TLS", "Descreva como validar o certificado de um site pela linha de comando.", "openssl s_client -connect exemplo.com:443", "openssl s_client -connect exemplo.com:443 -servername exemplo.com\nConferir issuer, validade e SAN.", "HARD", "TLS"},
@@ -252,10 +252,20 @@ public class CuratedContentSeedService {
         this.writer = writer;
     }
 
+    static Map<String, String[][]> facts() {
+        return FACTS;
+    }
+
+    static Map<String, String[][]> drills() {
+        return DRILLS;
+    }
+
     @Transactional
     public int seedTopic(Topic topic) {
         if (topic == null || topic.getName() == null || topic.getId() == null) return 0;
-        String curatedKey = CuratedTopicAlias.resolve(topic.getName());
+        // Etapa M1: nunca semear catalogo macro dentro do topico especifico de um no.
+        String curatedKey = MacroTopics.exactMacroName(topic.getName());
+        if (curatedKey == null) return 0;
         String[][] facts = FACTS.get(curatedKey);
         String[][] drills = DRILLS.get(curatedKey);
         if (facts == null) return 0;

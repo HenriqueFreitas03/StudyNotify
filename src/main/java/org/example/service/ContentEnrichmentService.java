@@ -28,6 +28,11 @@ public class ContentEnrichmentService {
         String original = s.getContent() == null ? "" : s.getContent();
         String topicName = s.getTopic() == null ? "Geral" : s.getTopic().getName();
 
+        // Etapa M1: topicos de no nao tem curadoria CCS macro; enriquecimento e no-op.
+        if (!MacroTopics.isMacroName(topicName)) {
+            return s;
+        }
+
         boolean marked = original.contains(MARKER);
         String content = marked ? original.replace(MARKER, "").trim() : original;
 

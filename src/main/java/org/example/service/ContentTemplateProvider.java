@@ -257,8 +257,23 @@ public class ContentTemplateProvider {
 
     private static Map<String, String> curatedFor(String topicName) {
         if (topicName == null || topicName.isBlank()) return null;
-        String resolved = CuratedTopicAlias.resolve(topicName);
-        return CURATED_BY_KEY.get(normalizeKey(resolved));
+        // Etapa M1: sem alias — apenas os 12 topicos macro exatos tem curadoria CCS.
+        return CURATED_BY_KEY.get(normalizeKey(topicName));
+    }
+
+    /**
+     * Verdadeiro quando o corpo de uma secao CCS foi copiado do catalogo curado
+     * de algum macro-topico (ex.: resumo do no "Testes automatizados" que
+     * compartilha o Topic com o macro).
+     */
+    public static boolean isMacroCuratedSection(String section, String body) {
+        if (section == null || body == null) return false;
+        String normalized = collapse(body);
+        for (Map<String, String> curated : CURATED.values()) {
+            String macroBody = curated.get(section);
+            if (macroBody != null && collapse(macroBody).equals(normalized)) return true;
+        }
+        return false;
     }
 
     public List<String> sections() {
@@ -291,7 +306,7 @@ public class ContentTemplateProvider {
         return Map.copyOf(indexed);
     }
 
-    private static String normalizeKey(String value) {
+    static String normalizeKey(String value) {
         if (value == null) return "";
         String decomposed = Normalizer.normalize(value, Normalizer.Form.NFD);
         return decomposed.replaceAll("\\p{M}", "").trim().toLowerCase(Locale.ROOT);
