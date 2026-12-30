@@ -32,6 +32,12 @@ class ContentControllerTest {
     @MockBean
     private ContentEnrichmentService enrichmentService;
 
+    @MockBean
+    private org.example.service.NodeTopicReconcileService reconcileService;
+
+    @MockBean
+    private org.example.service.NodeContentCatalogService catalogService;
+
     @Test
     void coverage_shouldReturnOk() throws Exception {
         when(service.coverage()).thenReturn(List.of());

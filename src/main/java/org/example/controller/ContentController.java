@@ -6,6 +6,8 @@ import org.example.dto.SummaryCompleteness;
 import org.example.entity.Summary;
 import org.example.service.ContentCoverageService;
 import org.example.service.ContentEnrichmentService;
+import org.example.service.NodeContentCatalogService;
+import org.example.service.NodeTopicReconcileService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -23,10 +25,17 @@ public class ContentController {
 
     private final ContentCoverageService coverageService;
     private final ContentEnrichmentService enrichmentService;
+    private final NodeTopicReconcileService reconcileService;
+    private final NodeContentCatalogService catalogService;
 
-    public ContentController(ContentCoverageService coverageService, ContentEnrichmentService enrichmentService) {
+    public ContentController(ContentCoverageService coverageService,
+                             ContentEnrichmentService enrichmentService,
+                             NodeTopicReconcileService reconcileService,
+                             NodeContentCatalogService catalogService) {
         this.coverageService = coverageService;
         this.enrichmentService = enrichmentService;
+        this.reconcileService = reconcileService;
+        this.catalogService = catalogService;
     }
 
     @GetMapping("/coverage")
@@ -80,6 +89,19 @@ public class ContentController {
                                             @RequestParam(name = "force", defaultValue = "false") boolean force) {
         Summary s = enrichmentService.enrichSummary(summaryId, force);
         return ResponseEntity.ok(s);
+    }
+
+    /** Reconciliação nao destrutiva M3 (idempotente). */
+    @PostMapping("/reconcile-node-topics")
+    public ResponseEntity<Map<String, Object>> reconcileNodeTopics() {
+        return ResponseEntity.ok(reconcileService.reconcile());
+    }
+
+    /** Aplica o catalogo versionado de nos M2 (idempotente; slug opcional). */
+    @PostMapping("/seed-node-catalog")
+    public ResponseEntity<Map<String, Object>> seedNodeCatalog(
+            @RequestParam(name = "slug", required = false) String slug) {
+        return ResponseEntity.ok(catalogService.seedAll(slug));
     }
 
     @PostMapping("/enrich/topic/{topicId}")
